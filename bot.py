@@ -4,475 +4,674 @@ import re
 import json
 import html
 import urllib.request
-from html.parser import HTMLParser
+import urllib.error
 from pathlib import Path
+from datetime import datetime, date
+from html.parser import HTMLParser
+from zoneinfo import ZoneInfo
+
+
+# --------------------------------------------------
+# НАСТРОЙКИ
+# --------------------------------------------------
 
 TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
 
 SOURCE = "https://t.me/s/fuzz_by"
 CHANNEL = "fuzz_by"
+
 STATE_FILE = Path("seen_leads.json")
 
+MIN_TEXT_LENGTH = 20
+MAX_DESCRIPTION_LENGTH = 1800
 
-# Технические направления и их вес
-TECH_KEYWORDS = {
-    # Разработка
-    "разработ": 25,
-    "программист": 30,
-    "python": 30,
-    "javascript": 30,
-    "typescript": 25,
-    "node.js": 30,
-    "nodejs": 30,
-    "backend": 25,
-    "frontend": 25,
-    "fullstack": 30,
-    "full-stack": 30,
 
-    # Продукты
-    "сайт": 25,
-    "веб-приложен": 30,
-    "мобильн приложен": 30,
-    "приложен": 20,
-    "интернет-магазин": 25,
-    "личный кабинет": 25,
-    "saas": 25,
-    "mvp": 25,
-    "crm": 25,
+# --------------------------------------------------
+# IT-НАПРАВЛЕНИЯ
+# --------------------------------------------------
 
-    # Автоматизация и интеграции
-    "telegram-бот": 35,
-    "телеграм-бот": 35,
-    "бота": 20,
-    "автоматизац": 30,
-    "интеграц": 25,
-    "api": 25,
-    "парсер": 25,
-    "парсинг": 25,
-    "скрипт": 20,
-    "база данных": 25,
-    "обработк данных": 25,
+IT_PATTERNS = {
+    "Сайты и веб-разработка": [
+        r"\bсайт\b", r"веб[\s-]?сайт", r"лендинг",
+        r"\blanding\b", r"интернет[\s-]?магазин",
+        r"\bweb[\s-]?app\b", r"веб[\s-]?приложение",
+        r"веб[\s-]?сервис", r"сайт[\s-]?(?:компании|магазин|каталог)"
+    ],
 
-    # Тестирование
-    "qa": 25,
-    "тестиров": 25,
-    "автотест": 30,
-    "selenium": 25,
-    "playwright": 25,
+    "Приложения и платформы": [
+        r"мобильн\w*\s+приложен",
+        r"\bandroid\b", r"\bios\b",
+        r"личн\w*\s+кабинет",
+        r"\bплатформ\w*", r"\bsaas\b",
+        r"\bcrm\b", r"\berp\b",
+        r"программн\w*\s+продукт"
+    ],
 
-    # Инфраструктура
-    "devops": 30,
-    "docker": 20,
-    "ci/cd": 25,
-    "сервер": 15,
-    "развертыван": 20,
-    "развёртыван": 20,
+    "Telegram-разработка": [
+        r"telegram[\s-]?бот",
+        r"телеграм[\s-]?бот",
+        r"telegram\s+mini\s+app",
+        r"mini[\s-]?app",
+        r"\bwebapp\b",
+        r"чат[\s-]?бот",
+        r"бот\w*\s+(?:для|в|на)\s+(?:telegram|телеграм)"
+    ],
 
-    # AI и аналитика
-    "искусственн интеллект": 25,
-    "нейросет": 25,
-    "machine learning": 25,
-    "машинное обучение": 25,
-    "ai-интеграц": 30,
+    "Backend и программирование": [
+        r"\bpython\b", r"\bjavascript\b", r"\btypescript\b",
+        r"\bnode\.?js\b", r"\bbackend\b",
+        r"\bback[\s-]?end\b", r"\bfrontend\b",
+        r"\bfront[\s-]?end\b", r"\bfull[\s-]?stack\b",
+        r"\bapi\b", r"баз\w*\s+данн",
+        r"\bsql\b", r"парсер",
+        r"скрипт", r"автоматизац",
+        r"интеграц", r"программирован"
+    ],
+
+    "Тестирование и QA": [
+        r"\bqa\b", r"тестирован\w*\s+(?:по|программ|приложен|сайт|сервис)",
+        r"автотест", r"\bselenium\b",
+        r"\bplaywright\b"
+    ],
+
+    "DevOps и инфраструктура": [
+        r"\bdocker\b", r"\bci\s*/?\s*cd\b",
+        r"\bdevops\b", r"деплой",
+        r"развёртыван", r"развертыван",
+        r"серверн\w*\s+инфраструктур",
+        r"настройк\w*\s+сервер"
+    ],
+
+    "AI и нейросети": [
+        r"\bai\b", r"\bии\b",
+        r"нейросет", r"машинн\w*\s+обучен",
+        r"\bllm\b", r"chatgpt",
+        r"интеграц\w*\s+(?:с\s+)?(?:ии|нейросет|chatgpt)"
+    ],
+
+    "Поддержка и доработка": [
+        r"исправлен\w*\s+(?:ошиб|баг)",
+        r"\bбаги?\b", r"доработк\w*\s+(?:сайт|приложен|бот|сервис|платформ)",
+        r"рефакторинг", r"техническ\w*\s+поддержк",
+        r"исправить\s+ошибк"
+    ],
+
+    "UI/UX для цифровых продуктов": [
+        r"\bui\s*/?\s*ux\b",
+        r"ux[\s-]?дизайн",
+        r"ui[\s-]?дизайн",
+        r"дизайн\s+(?:интерфейс|приложен|сайт|личн\w*\s+кабинет)",
+        r"интерфейс\s+(?:сайта|приложен|сервис)"
+    ]
 }
 
 
-# Признаки реального заказа
+# --------------------------------------------------
+# КОММЕРЧЕСКИЕ НАМЕРЕНИЯ
+# --------------------------------------------------
+
 PROJECT_INTENT = [
-    "ищем исполнителя",
-    "ищу исполнителя",
-    "ищем разработчика",
-    "ищу разработчика",
-    "нужен подрядчик",
-    "ищем подрядчика",
-    "заказать разработку",
-    "заказать сайт",
-    "заказать приложение",
-    "нужно разработать",
-    "нужно создать",
-    "требуется разработать",
-    "требуется создать",
-    "нужно доработать",
-    "ищем специалиста для проекта",
-    "есть задача",
-    "есть проект",
-    "нужна разработка",
-    "нужна автоматизация",
-    "требуется разработка",
-    "сделать сайт",
-    "создать сайт",
-    "разработать сайт",
-    "создать приложение",
-    "разработать приложение",
-    "разработать бота",
-    "доработать сайт",
-    "доработать приложение",
-    "исправить ошибки",
-    "техническое задание",
-    "ищем команду разработчиков",
+    r"ищем\s+исполнител",
+    r"ищу\s+исполнител",
+    r"ищем\s+разработчик",
+    r"ищу\s+разработчик",
+    r"нужен\s+разработчик",
+    r"нужна\s+команда\s+разработ",
+    r"нужен\s+подрядчик",
+    r"ищем\s+подрядчик",
+    r"заказать\s+разработ",
+    r"заказ\w*\s+на\s+разработ",
+    r"требуется\s+разработ",
+    r"нужно\s+разработ",
+    r"нужно\s+создать",
+    r"необходимо\s+создать",
+    r"нужн\w*\s+сделать",
+    r"есть\s+(?:задача|проект)",
+    r"имеется\s+(?:задача|проект)",
+    r"ищем\s+специалист\w*\s+для\s+разработ",
+    r"ищем\s+команду\s+для",
+    r"требуется\s+исполнитель",
+    r"нужен\s+исполнитель",
+    r"готовы\s+оплатить",
+    r"оплачиваем\w*\s+задач"
+]
+
+# Эти фразы сами по себе не доказывают, что ищут подрядчика.
+AMBIGUOUS_INTENT = [
+    r"ищем\s+программист",
+    r"ищу\s+программист",
+    r"ищем\s+специалист",
+    r"требуется\s+специалист",
+    r"нужен\s+специалист",
+    r"ищем\s+разработчик"
+]
+
+EMPLOYMENT_MARKERS = [
+    r"в\s+штат",
+    r"штатн\w*\s+сотрудник",
+    r"трудоустройств",
+    r"официальн\w*\s+трудоустройств",
+    r"зарплат",
+    r"оклад",
+    r"резюме",
+    r"график\s+работ",
+    r"полная\s+занятость",
+    r"частичная\s+занятость",
+    r"оформление\s+по\s+трудовому",
+    r"вакансия",
+    r"\bjunior\b",
+    r"\bmiddle\b",
+    r"\bsenior\b"
+]
+
+COOPERATION_MARKERS = [
+    r"ищем\s+партн[её]р",
+    r"ищу\s+партн[её]р",
+    r"совместн\w*\s+проект",
+    r"обмен\s+клиент",
+    r"обмен\s+услуг",
+    r"предлагаем\s+сотрудничеств",
+    r"ищем\s+субподрядчик",
+    r"ищем\s+единомышленник",
+    r"партн[её]рств",
+    r"взаимовыгодн\w*\s+сотрудничеств"
+]
+
+AD_MARKERS = [
+    r"подписывайтесь",
+    r"записывайтесь\s+на\s+курс",
+    r"купить\s+курс",
+    r"наш\s+курс",
+    r"обучаем\s+программированию",
+    r"приглашаем\s+на\s+вебинар",
+    r"продаём\s+обучение",
+    r"продвигаем\s+свой\s+продукт"
+]
+
+NON_IT_OBJECTS = [
+    r"ремонт\w*\s+(?:мебел|ковр|диван)",
+    r"пошив\w*\s+(?:одежд|штор)",
+    r"логотип",
+    r"визитк",
+    r"буклет",
+    r"фирменн\w*\s+стил",
+    r"дизайн\s+интерьер",
+    r"интерьерн\w*\s+дизайн",
+    r"архитектурн\w*\s+проект",
+    r"перевод\w*\s+текст",
+    r"копирайтинг",
+    r"написание\s+статей"
 ]
 
 
-# Признаки обычного найма сотрудников
-EMPLOYMENT_KEYWORDS = [
-    "в штат",
-    "штатный сотрудник",
-    "постоянную работу",
-    "постоянная работа",
-    "трудоустройство",
-    "оформление по тк",
-    "оформление в штат",
-    "график работы",
-    "заработная плата",
-    "зарплата",
-    "оклад",
-    "социальный пакет",
-    "полная занятость",
-    "частичная занятость",
-    "резюме",
-    "собеседование",
-    "офисная работа",
-    "удаленная работа",
-    "удалённая работа",
-    "junior developer",
-    "middle developer",
-    "senior developer",
-    "ищем в команду сотрудника",
-    "вакансия",
-]
+# --------------------------------------------------
+# ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
+# --------------------------------------------------
+
+def matches(text, patterns):
+    return [p for p in patterns if re.search(p, text, re.I)]
 
 
-# Признаки сотрудничества, которое пока не интересует
-COOPERATION_KEYWORDS = [
-    "ищем партнера",
-    "ищу партнера",
-    "ищем партнёра",
-    "ищу партнёра",
-    "предлагаем партнерство",
-    "предлагаем партнёрство",
-    "совместный проект",
-    "совместная разработка",
-    "взаимовыгодное сотрудничество",
-    "обмен клиентами",
-    "ищем субподрядчика",
-    "ищу субподрядчика",
-    "предлагаем сотрудничество",
-    "ищем коллег",
-    "ищем единомышленников",
-]
+def today_minsk():
+    return datetime.now(ZoneInfo("Europe/Minsk")).date()
 
 
-# Признаки рекламы и продвижения
-AD_KEYWORDS = [
-    "записывайтесь на курс",
-    "набор на курс",
-    "обучающий курс",
-    "купить курс",
-    "продаем обучение",
-    "продаём обучение",
-    "подписывайтесь на канал",
-    "регистрируйтесь на вебинар",
-    "бесплатный вебинар",
-    "продаю свои услуги",
-    "предлагаю свои услуги",
-    "продвижение моего проекта",
-    "реклама моего проекта",
-]
+def extract_date(text):
+    """
+    Ищет дату срока выполнения.
+    Возвращает:
+    (date, status)
+    status: none / valid / invalid
+    """
 
+    patterns = [
+        r"(?:выполнить\s+до|срок|дедлайн|до)\s*[:\-]?\s*"
+        r"(\d{1,2}\.\d{1,2}\.\d{4,})",
+
+        r"(\d{1,2}\.\d{1,2}\.\d{4,})"
+    ]
+
+    for pattern in patterns:
+        found = re.search(pattern, text, re.I)
+
+        if not found:
+            continue
+
+        raw = found.group(1)
+
+        try:
+            parts = raw.split(".")
+            if len(parts[2]) != 4:
+                return None, "invalid"
+
+            parsed = date(
+                int(parts[2]),
+                int(parts[1]),
+                int(parts[0])
+            )
+
+            return parsed, "valid"
+
+        except (ValueError, IndexError):
+            return None, "invalid"
+
+    return None, "none"
+
+
+def extract_field(text, labels):
+    """
+    Извлекает значение после названия поля.
+    """
+
+    for label in labels:
+        pattern = (
+            r"(?:^|\n)\s*" + label +
+            r"\s*[:\-]\s*([^\n]+)"
+        )
+
+        found = re.search(pattern, text, re.I)
+
+        if found:
+            return found.group(1).strip()
+
+    return "Не указано"
+
+
+def clean_text(text):
+    text = html.unescape(text)
+    text = re.sub(r"\r", "", text)
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()
+
+
+def safe(value):
+    return html.escape(str(value), quote=True)
+
+
+def shorten(text, limit):
+    text = text.strip()
+
+    if len(text) <= limit:
+        return text
+
+    return text[:limit].rsplit(" ", 1)[0] + "..."
+
+
+# --------------------------------------------------
+# ПАРСЕР TELEGRAM
+# --------------------------------------------------
 
 class TelegramParser(HTMLParser):
+
+    VOID_TAGS = {
+        "br", "img", "hr", "meta", "link",
+        "input", "source", "area", "base",
+        "embed", "param", "track", "wbr"
+    }
+
     def __init__(self):
-        super().__init__()
+        super().__init__(convert_charrefs=True)
+
         self.posts = []
+
         self.current = None
-        self.depth = 0
-        self.capture = False
+        self.wrapper_depth = 0
+
+        self.capture_text = False
+        self.text_depth = 0
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
+        classes = attrs.get("class", "").split()
 
-        if tag == "div":
-            classes = attrs.get("class", "").split()
+        if tag == "div" and "tgme_widget_message_wrap" in classes:
+            self.current = {
+                "text": "",
+                "url": ""
+            }
+            self.wrapper_depth = 1
 
-            if "tgme_widget_message_wrap" in classes:
-                self.current = {"text": "", "url": ""}
-                self.depth = 1
-                self.capture = True
-                return
+        elif self.current is not None and tag == "div":
+            self.wrapper_depth += 1
 
-            if self.capture:
-                self.depth += 1
+        if self.current is None:
+            return
 
-        if self.capture and self.current and tag == "a":
-            href = attrs.get("href", "")
+        if "tgme_widget_message" in classes:
+            post_ref = attrs.get("data-post", "")
 
-            if f"/{CHANNEL}/" in href:
+            if post_ref.startswith(CHANNEL + "/"):
                 self.current["url"] = (
-                    "https://t.me" + href
-                    if href.startswith("/")
-                    else href
+                    "https://t.me/" + post_ref
                 )
 
-    def handle_endtag(self, tag):
-        if self.capture and tag == "div":
-            self.depth -= 1
+        if "tgme_widget_message_text" in classes:
+            self.capture_text = True
+            self.text_depth = 1
+            return
 
-            if self.depth <= 0:
-                if self.current and self.current["text"].strip():
-                    self.posts.append(self.current)
+        if self.capture_text:
+            if tag == "br":
+                self.current["text"] += "\n"
 
-                self.current = None
-                self.capture = False
+            elif tag not in self.VOID_TAGS:
+                self.text_depth += 1
+
+    def handle_startendtag(self, tag, attrs):
+        if self.capture_text and tag == "br":
+            self.current["text"] += "\n"
 
     def handle_data(self, data):
-        if self.capture and self.current:
-            self.current["text"] += " " + data
+        if self.current is not None and self.capture_text:
+            self.current["text"] += data
+
+    def handle_endtag(self, tag):
+        if self.current is None:
+            return
+
+        if self.capture_text and tag not in self.VOID_TAGS:
+            self.text_depth -= 1
+
+            if self.text_depth <= 0:
+                self.capture_text = False
+                self.text_depth = 0
+
+        if tag == "div":
+            self.wrapper_depth -= 1
+
+            if self.wrapper_depth <= 0:
+                text = clean_text(self.current["text"])
+                url = self.current["url"]
+
+                if text and url:
+                    self.posts.append({
+                        "text": text,
+                        "url": url
+                    })
+
+                self.current = None
+                self.wrapper_depth = 0
+                self.capture_text = False
+                self.text_depth = 0
 
 
-def fetch_page():
-    request = urllib.request.Request(
-        SOURCE,
-        headers={"User-Agent": "Mozilla/5.0"}
-    )
-
-    with urllib.request.urlopen(request, timeout=30) as response:
-        return response.read().decode(
-            "utf-8",
-            errors="replace"
-        )
-
-
-def get_post_id(url):
-    match = re.search(rf"/{CHANNEL}/(\d+)", url)
-    return int(match.group(1)) if match else 0
-
-
-def clean_text(raw):
-    text = html.unescape(raw)
-    text = text.replace("\xa0", " ")
-    text = re.sub(r"\s+", " ", text).strip()
-
-    text = re.sub(
-        r"^Fuzz\.by\s*\|\s*Фриланс\s*\|\s*Беларусь",
-        "",
-        text,
-        flags=re.IGNORECASE
-    ).strip()
-
-    text = re.sub(
-        r"(?:❤|❤️)\s*\d+.*$",
-        "",
-        text
-    ).strip()
-
-    return text
-
-
-def find_matches(text, keywords):
-    lower = text.lower()
-
-    return [
-        word for word in keywords
-        if word in lower
-    ]
-
+# --------------------------------------------------
+# АНАЛИЗ ПУБЛИКАЦИИ
+# --------------------------------------------------
 
 def analyze_post(text):
-    lower = text.lower()
 
-    tech_matches = [
-        word for word in TECH_KEYWORDS
-        if word in lower
-    ]
+    text_lower = text.lower()
 
-    intent_matches = find_matches(
+    directions = []
+
+    for direction, patterns in IT_PATTERNS.items():
+        if matches(text_lower, patterns):
+            directions.append(direction)
+
+    intent_matches = matches(text_lower, PROJECT_INTENT)
+    ambiguous_matches = matches(text_lower, AMBIGUOUS_INTENT)
+
+    employment_matches = matches(
+        text_lower, EMPLOYMENT_MARKERS
+    )
+
+    cooperation_matches = matches(
+        text_lower, COOPERATION_MARKERS
+    )
+
+    ad_matches = matches(text_lower, AD_MARKERS)
+
+    non_it_matches = matches(text_lower, NON_IT_OBJECTS)
+
+    has_it = bool(directions)
+    has_project_intent = bool(intent_matches)
+
+    # Срок выполнения
+    deadline, deadline_status = extract_date(text)
+
+    deadline_expired = (
+        deadline is not None and deadline < today_minsk()
+    )
+
+    # Отдельные коммерческие признаки
+    budget = extract_field(
         text,
-        PROJECT_INTENT
+        [r"💰\s*цена", r"цена", r"бюджет", r"стоимость"]
     )
 
-    employment_matches = find_matches(
+    city = extract_field(
         text,
-        EMPLOYMENT_KEYWORDS
+        [r"📍\s*город", r"город", r"место"]
     )
 
-    cooperation_matches = find_matches(
+    category = extract_field(
         text,
-        COOPERATION_KEYWORDS
+        [r"категория", r"направление"]
     )
 
-    ad_matches = find_matches(
+    contact = extract_field(
         text,
-        AD_KEYWORDS
+        [r"контакт", r"связь", r"телефон", r"telegram"]
     )
 
-    score = sum(
-        TECH_KEYWORDS[word]
-        for word in tech_matches
-    )
+    # Контакт может быть указан прямо в тексте
+    if contact == "Не указано":
+        username = re.search(r"@[A-Za-z0-9_]{5,}", text)
 
-    has_tech = bool(tech_matches)
-    has_intent = bool(intent_matches)
+        if username:
+            contact = username.group(0)
 
-    # Явная реклама
-    if ad_matches and not has_intent:
-        return {
-            "type": "reject",
-            "score": 0,
-            "reason": "Рекламная публикация",
-            "tech": tech_matches
-        }
+    result = {
+        "status": "reject",
+        "score": 0,
+        "directions": directions,
+        "reasons": [],
+        "deadline": deadline,
+        "deadline_status": deadline_status,
+        "deadline_expired": deadline_expired,
+        "budget": budget,
+        "city": city,
+        "category": category,
+        "contact": contact
+    }
 
-    # Предложения сотрудничества
-    # Исключение: если явно ищут исполнителя на конкретную задачу,
-    # рассматриваем публикацию как возможный заказ.
-    if cooperation_matches and not has_intent:
-        return {
-            "type": "reject",
-            "score": 0,
-            "reason": "Предложение сотрудничества",
-            "tech": tech_matches
-        }
+    # Нет технической задачи
+    if not has_it:
+        if non_it_matches:
+            result["reasons"].append(
+                "Обнаружена услуга вне IT-разработки."
+            )
+        else:
+            result["reasons"].append(
+                "Не обнаружены признаки IT-задачи."
+            )
 
-    # Обычный поиск штатного сотрудника
-    if employment_matches and not has_intent:
-        return {
-            "type": "reject",
-            "score": 0,
-            "reason": "Поиск штатного сотрудника",
-            "tech": tech_matches
-        }
+        return result
 
-    # Не найдено ни технической тематики, ни признаков заказа
-    if not has_tech and not has_intent:
-        return {
-            "type": "reject",
-            "score": 0,
-            "reason": "Нет признаков IT-заказа",
-            "tech": tech_matches
-        }
+    # Обычная вакансия: не заказ на разработку
+    if employment_matches and not has_project_intent:
+        result["reasons"].append(
+            "Похоже на поиск штатного сотрудника."
+        )
+        return result
 
-    # Техническая тема есть, но намерение автора неясно
-    if has_tech and not has_intent:
-        return {
-            "type": "review",
-            "score": min(score, 100),
-            "reason": "Есть IT-тематика, но не подтверждён поиск исполнителя",
-            "tech": tech_matches
-        }
+    # Партнёрство без конкретного заказа
+    if cooperation_matches and not has_project_intent:
+        result["reasons"].append(
+            "Похоже на предложение партнёрства, а не заказ."
+        )
+        return result
 
-    # Автор ищет исполнителя, но техническая задача неясна
-    if has_intent and not has_tech:
-        return {
-            "type": "review",
-            "score": 30,
-            "reason": "Есть намерение заказать работу, но IT-направление не подтверждено",
-            "tech": tech_matches
-        }
+    # Реклама без конкретного заказа
+    if ad_matches and not has_project_intent:
+        result["reasons"].append(
+            "Похоже на рекламную публикацию."
+        )
+        return result
 
-    # Обычная вакансия с техническими словами
-    if employment_matches and not any(
-        phrase in lower
-        for phrase in [
-            "по договору подряда",
-            "на проект",
-            "разовая задача",
-            "выполнить проект",
-            "ищем подрядчика",
-            "нужен подрядчик",
-            "ищем исполнителя",
-            "ищу исполнителя"
-        ]
-    ):
-        return {
-            "type": "reject",
-            "score": 0,
-            "reason": "Похоже на вакансию штатного специалиста",
-            "tech": tech_matches
-        }
+    # Оценка технического соответствия
+    score = 35
 
-    # Коммерческий заказ
-    score += 25
+    score += min(len(directions) * 8, 24)
+
+    if has_project_intent:
+        score += 25
+        result["reasons"].append(
+            "Есть признаки поиска исполнителя для проекта."
+        )
+
+    elif ambiguous_matches:
+        score += 8
+        result["reasons"].append(
+            "Намерение заказчика неоднозначно."
+        )
+
+    else:
+        result["reasons"].append(
+            "IT-задача есть, но заказ на исполнение не подтверждён."
+        )
+
+    if len(text) > 250:
+        score += 5
 
     score = min(score, 100)
 
-    if score >= 45:
-        return {
-            "type": "hot",
-            "score": score,
-            "reason": "Найдены признаки IT-задачи и поиска исполнителя",
-            "tech": tech_matches
-        }
+    result["score"] = score
 
-    return {
-        "type": "review",
-        "score": score,
-        "reason": "Недостаточно признаков для уверенного решения",
-        "tech": tech_matches
-    }
-
-
-def extract_field(text, label):
-    pattern = (
-        rf"{label}\s*:\s*(.*?)"
-        rf"(?=\s*(?:📍|🗂|⏳|📞|💰|$))"
-    )
-
-    match = re.search(
-        pattern,
-        text,
-        flags=re.IGNORECASE
-    )
-
-    return match.group(1).strip() if match else "Не указано"
-
-
-def load_state():
-    if not STATE_FILE.exists():
-        return None
-
-    try:
-        data = json.loads(
-            STATE_FILE.read_text(encoding="utf-8")
+    # Срок прошёл — не выдаём как актуальную заявку
+    if deadline_expired:
+        result["status"] = "review"
+        result["reasons"].append(
+            "Срок выполнения прошёл. Нужно проверить актуальность."
         )
+        return result
 
-        if isinstance(data, list):
-            return {
-                "last_post_id": 0,
-                "processed_urls": data
-            }
+    if deadline_status == "invalid":
+        result["status"] = "review"
+        result["reasons"].append(
+            "Не удалось корректно распознать дату срока."
+        )
+        return result
 
-        return data
+    # Конкретный коммерческий заказ
+    if has_project_intent:
+        result["status"] = "hot"
+        return result
 
-    except (json.JSONDecodeError, OSError):
-        return None
+    # Неоднозначные IT-публикации
+    result["status"] = "review"
+
+    return result
 
 
-def save_state(last_post_id, processed_urls):
-    data = {
-        "last_post_id": last_post_id,
-        "processed_urls": sorted(set(processed_urls))
-    }
+# --------------------------------------------------
+# ФОРМИРОВАНИЕ TELEGRAM-СООБЩЕНИЙ
+# --------------------------------------------------
 
-    STATE_FILE.write_text(
-        json.dumps(
-            data,
-            ensure_ascii=False,
-            indent=2
-        ),
-        encoding="utf-8"
+def make_message(post, result):
+
+    text = post["text"]
+
+    description = shorten(
+        text,
+        MAX_DESCRIPTION_LENGTH
     )
 
+    directions = ", ".join(
+        result["directions"]
+    ) or "Не определено"
+
+    deadline = "Не указан"
+
+    if result["deadline"] is not None:
+        deadline = result["deadline"].strftime("%d.%m.%Y")
+
+    lines = [
+        "🔥 <b>НАЙДЕНА IT-ЗАЯВКА</b>",
+        "",
+        f"📊 <b>Оценка:</b> {result['score']}/100",
+        f"🧩 <b>Направления:</b> {safe(directions)}",
+        f"📍 <b>Город:</b> {safe(result['city'])}",
+        f"📂 <b>Категория:</b> {safe(result['category'])}",
+        f"💰 <b>Бюджет:</b> {safe(result['budget'])}",
+        f"⏳ <b>Срок:</b> {safe(deadline)}",
+        "",
+        "<b>Почему найдено:</b>"
+    ]
+
+    for reason in result["reasons"]:
+        lines.append("• " + safe(reason))
+
+    lines.extend([
+        "",
+        "<b>Описание:</b>",
+        safe(description),
+        "",
+        f"👤 <b>Контакт:</b> {safe(result['contact'])}",
+        "",
+        f'🔗 <a href="{safe(post["url"])}">Открыть источник</a>'
+    ])
+
+    return "\n".join(lines)
+
+
+def make_review_message(post, result):
+
+    text = shorten(
+        post["text"],
+        MAX_DESCRIPTION_LENGTH
+    )
+
+    directions = ", ".join(
+        result["directions"]
+    ) or "Не определено"
+
+    lines = [
+        "🔎 <b>IT-ПУБЛИКАЦИЯ — НУЖНА ПРОВЕРКА</b>",
+        "",
+        f"📊 <b>Оценка:</b> {result['score']}/100",
+        f"🧩 <b>Направления:</b> {safe(directions)}",
+        "",
+        "<b>Причина проверки:</b>"
+    ]
+
+    for reason in result["reasons"]:
+        lines.append("• " + safe(reason))
+
+    lines.extend([
+        "",
+        "<b>Описание:</b>",
+        safe(text),
+        "",
+        f"👤 <b>Контакт:</b> {safe(result['contact'])}",
+        "",
+        f'🔗 <a href="{safe(post["url"])}">Открыть источник</a>'
+    ])
+
+    return "\n".join(lines)
+
+
+# --------------------------------------------------
+# TELEGRAM API
+# --------------------------------------------------
 
 def send_telegram(message):
-    url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
 
-    data = json.dumps({
+    url = (
+        f"https://api.telegram.org/bot{TOKEN}/sendMessage"
+    )
+
+    payload = {
         "chat_id": CHAT_ID,
         "text": message,
         "parse_mode": "HTML",
         "disable_web_page_preview": True
-    }).encode("utf-8")
+    }
+
+    data = json.dumps(payload).encode("utf-8")
 
     request = urllib.request.Request(
         url,
@@ -482,88 +681,87 @@ def send_telegram(message):
         }
     )
 
-    with urllib.request.urlopen(
-        request,
-        timeout=30
-    ) as response:
+    with urllib.request.urlopen(request, timeout=30) as response:
         result = json.loads(
-            response.read().decode()
+            response.read().decode("utf-8")
         )
 
     if not result.get("ok"):
         raise RuntimeError(
-            "Telegram не подтвердил отправку"
+            "Telegram не подтвердил отправку сообщения."
         )
 
 
-def make_message(text, analysis, url):
-    city = extract_field(text, r"📍\s*Город")
-    category = extract_field(text, r"🗂\s*Категория")
-    price = extract_field(text, r"💰\s*Цена")
-    deadline = extract_field(text, r"⏳\s*Выполнить до")
-    contact = extract_field(
-        text,
-        r"📞\s*Контакт заказчика"
+# --------------------------------------------------
+# СОХРАНЕНИЕ ИСТОРИИ
+# --------------------------------------------------
+
+def load_state():
+
+    if not STATE_FILE.exists():
+        return {
+            "last_post_id": 0,
+            "processed_urls": []
+        }
+
+    try:
+        with STATE_FILE.open(
+            "r",
+            encoding="utf-8"
+        ) as file:
+            state = json.load(file)
+
+        state.setdefault("last_post_id", 0)
+        state.setdefault("processed_urls", [])
+
+        return state
+
+    except (json.JSONDecodeError, OSError):
+        raise RuntimeError(
+            "Не удалось прочитать seen_leads.json. "
+            "Останавливаю работу, чтобы не потерять историю."
+        )
+
+
+def save_state(state):
+
+    temporary = STATE_FILE.with_suffix(".tmp")
+
+    with temporary.open("w", encoding="utf-8") as file:
+        json.dump(
+            state,
+            file,
+            ensure_ascii=False,
+            indent=2
+        )
+
+    temporary.replace(STATE_FILE)
+
+
+# --------------------------------------------------
+# ЗАГРУЗКА ИСТОЧНИКА
+# --------------------------------------------------
+
+def fetch_posts():
+
+    request = urllib.request.Request(
+        SOURCE,
+        headers={
+            "User-Agent": (
+                "Mozilla/5.0 "
+                "(compatible; BelarusITLeadHunter/2.0)"
+            )
+        }
     )
 
-    safe = lambda value: html.escape(
-        str(value),
-        quote=False
-    )
-
-    directions = ", ".join(
-        analysis["tech"]
-    ) or "Не определены"
-
-    return (
-        "<b>🟢 ГОРЯЧИЙ IT-ЛИД</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n\n"
-
-        f"<b>Оценка:</b> {analysis['score']}/100\n"
-        f"<b>Почему найден:</b> {safe(analysis['reason'])}\n"
-        f"<b>Направления:</b> {safe(directions)}\n\n"
-
-        f"<b>Город:</b> {safe(city)}\n"
-        f"<b>Категория:</b> {safe(category)}\n"
-        f"<b>Бюджет:</b> {safe(price)}\n"
-        f"<b>Срок:</b> {safe(deadline)}\n\n"
-
-        f"<b>Описание:</b>\n{safe(text[:2200])}\n\n"
-
-        f"<b>Контакт:</b> {safe(contact)}\n\n"
-
-        f'<b>Источник:</b> <a href="{safe(url)}">Открыть публикацию</a>'
-    )
-
-
-def make_review_message(text, analysis, url):
-    safe = lambda value: html.escape(
-        str(value),
-        quote=False
-    )
-
-    directions = ", ".join(
-        analysis["tech"]
-    ) or "Не определены"
-
-    return (
-        "<b>🟡 IT-ПУБЛИКАЦИЯ НА ПРОВЕРКУ</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n\n"
-
-        f"<b>Оценка:</b> {analysis['score']}/100\n"
-        f"<b>Причина:</b> {safe(analysis['reason'])}\n"
-        f"<b>Направления:</b> {safe(directions)}\n\n"
-
-        f"<b>Описание:</b>\n{safe(text[:2200])}\n\n"
-
-        f'<b>Источник:</b> <a href="{safe(url)}">Открыть публикацию</a>'
-    )
-
-
-def main():
-    print("Проверяем Fuzz.by...")
-
-    page = fetch_page()
+    with urllib.request.urlopen(
+        request,
+        timeout=30
+    ) as response:
+        page = response.read().decode(
+            "utf-8",
+            errors="replace"
+        )
 
     parser = TelegramParser()
     parser.feed(page)
@@ -571,128 +769,151 @@ def main():
     posts = []
 
     for post in parser.posts:
-        url = post["url"]
-        post_id = get_post_id(url)
 
-        if not url or not post_id:
+        found = re.search(
+            rf"{re.escape(CHANNEL)}/(\d+)$",
+            post["url"]
+        )
+
+        if not found:
             continue
 
-        posts.append({
-            "id": post_id,
-            "url": url,
-            "text": clean_text(post["text"])
-        })
+        post_id = int(found.group(1))
 
-    posts.sort(
+        if len(post["text"]) < MIN_TEXT_LENGTH:
+            continue
+
+        post["id"] = post_id
+        posts.append(post)
+
+    # Убираем возможные дубли
+    unique = {}
+
+    for post in posts:
+        unique[post["id"]] = post
+
+    return sorted(
+        unique.values(),
         key=lambda item: item["id"]
     )
 
+
+# --------------------------------------------------
+# ОСНОВНАЯ РАБОТА
+# --------------------------------------------------
+
+def main():
+
+    print("Проверяем Fuzz.by...")
+
+    posts = fetch_posts()
+
     if not posts:
-        print("Публикации не найдены.")
+        print(
+            "Не удалось получить публикации. "
+            "Проверьте доступность источника."
+        )
         return
 
     state = load_state()
 
-    # Первый запуск: сохраняем текущую отметку
-    # и не отправляем старые публикации.
-    if state is None or not state.get("last_post_id"):
-        last_id = max(
-            post["id"]
-            for post in posts
-        )
+    last_id = int(state["last_post_id"])
 
-        old_urls = (
-            state.get("processed_urls", [])
-            if state else []
-        )
+    processed_urls = set(
+        state["processed_urls"]
+    )
 
-        save_state(last_id, old_urls)
+    # Первый запуск: сохраняем текущую отметку,
+    # не отправляя старые публикации.
+    if last_id == 0:
+        state["last_post_id"] = max(
+            post["id"] for post in posts
+        )
+        save_state(state)
 
         print(
-            f"Начальная отметка сохранена: "
-            f"публикация #{last_id}. "
-            "Старые записи пропущены."
+            "Начальная отметка сохранена. "
+            "Старые публикации пропущены."
         )
         return
-
-    last_id = int(
-        state["last_post_id"]
-    )
-
-    processed = set(
-        state.get("processed_urls", [])
-    )
 
     new_posts = [
         post for post in posts
         if post["id"] > last_id
+        and post["url"] not in processed_urls
     ]
 
-    sent_hot = 0
-    sent_review = 0
-    new_last_id = last_id
+    hot_count = 0
+    review_count = 0
+    rejected_count = 0
 
     for post in new_posts:
-        new_last_id = max(
-            new_last_id,
-            post["id"]
+
+        print(
+            f"Анализируем публикацию №{post['id']}..."
         )
 
-        if post["url"] in processed:
-            continue
+        result = analyze_post(post["text"])
 
-        analysis = analyze_post(
-            post["text"]
-        )
+        status = result["status"]
 
-        processed.add(
-            post["url"]
-        )
-
-        if analysis["type"] == "hot":
-            message = make_message(
-                post["text"],
-                analysis,
-                post["url"]
+        if status == "hot":
+            send_telegram(
+                make_message(post, result)
             )
+            hot_count += 1
 
-            send_telegram(message)
-            sent_hot += 1
-
-        elif analysis["type"] == "review":
-            message = make_review_message(
-                post["text"],
-                analysis,
-                post["url"]
+        elif status == "review":
+            send_telegram(
+                make_review_message(post, result)
             )
-
-            send_telegram(message)
-            sent_review += 1
+            review_count += 1
 
         else:
-            print(
-                f"Отклонено #{post['id']}: "
-                f"{analysis['reason']}"
-            )
+            rejected_count += 1
 
-        # Сохраняем обработку после каждой публикации
-        save_state(
-            new_last_id,
-            processed
+        # Записываем публикацию только после успешной
+        # отправки или принятого решения об отклонении.
+        processed_urls.add(post["url"])
+
+        state["processed_urls"] = sorted(
+            processed_urls
         )
 
-    save_state(
-        new_last_id,
-        processed
-    )
+        state["last_post_id"] = post["id"]
+
+        # Не даём истории бесконечно расти.
+        state["processed_urls"] = (
+            state["processed_urls"][-3000:]
+        )
+
+        save_state(state)
 
     print(
-        f"Проверка завершена. "
+        "Проверка завершена. "
         f"Новых публикаций: {len(new_posts)}. "
-        f"Горячих лидов: {sent_hot}. "
-        f"На проверку: {sent_review}."
+        f"Горячих лидов: {hot_count}. "
+        f"На проверку: {review_count}. "
+        f"Отклонено: {rejected_count}."
     )
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+
+    except urllib.error.HTTPError as error:
+        print(
+            f"HTTP-ошибка: {error.code} {error.reason}"
+        )
+        raise
+
+    except urllib.error.URLError as error:
+        print(
+            f"Ошибка подключения: {error.reason}"
+        )
+        raise
+
+    except Exception as error:
+        print(f"Ошибка: {error}")
+        raise
