@@ -898,22 +898,81 @@ def main():
     )
 
 
+
+def run_self_tests():
+
+    tests = [
+        {
+            "name": "Telegram Mini App",
+            "text": """
+            Ищем исполнителя для разработки Telegram Mini App.
+            Нужны личный кабинет, тесты, статистика,
+            авторизация пользователей и интеграция AI.
+            Бюджет договорной. Минск.
+            """,
+            "expected": "hot"
+        },
+        {
+            "name": "Разработка логотипа",
+            "text": """
+            Ищем исполнителя для разработки логотипа,
+            визиток и фирменного стиля мебельного производства.
+            Бюджет 300 BYN. Минск.
+            """,
+            "expected": "reject"
+        },
+        {
+            "name": "Штатная вакансия",
+            "text": """
+            Вакансия Python Developer.
+            Ищем программиста в штат.
+            Зарплата 4000 BYN, полная занятость.
+            """,
+            "expected": "reject"
+        },
+        {
+            "name": "Неоднозначный поиск",
+            "text": """
+            Ищем программиста Python для работы над проектом.
+            Подробности обсудим лично.
+            """,
+            "expected": "review"
+        }
+    ]
+
+    print("\n========== ТЕСТ ФИЛЬТРА ==========\n")
+
+    passed = 0
+
+    for test in tests:
+
+        result = analyze_post(test["text"])
+
+        actual = result["status"]
+        expected = test["expected"]
+
+        success = actual == expected
+
+        if success:
+            passed += 1
+
+        print(
+            f"{'PASS' if success else 'FAIL'} | "
+            f"{test['name']} | "
+            f"Ожидалось: {expected} | "
+            f"Получено: {actual} | "
+            f"Оценка: {result['score']}"
+        )
+
+        for reason in result["reasons"]:
+            print("  -", reason)
+
+    print(
+        f"\nРЕЗУЛЬТАТ: {passed}/{len(tests)} тестов пройдено."
+    )
+
+    print("=================================\n")
+
+
 if __name__ == "__main__":
-    try:
-        main()
-
-    except urllib.error.HTTPError as error:
-        print(
-            f"HTTP-ошибка: {error.code} {error.reason}"
-        )
-        raise
-
-    except urllib.error.URLError as error:
-        print(
-            f"Ошибка подключения: {error.reason}"
-        )
-        raise
-
-    except Exception as error:
-        print(f"Ошибка: {error}")
-        raise
+    run_self_tests()
