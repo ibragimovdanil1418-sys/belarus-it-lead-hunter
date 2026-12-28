@@ -7,5 +7,15 @@
     "https://t.me/fuzz_by/64",
     "https://t.me/fuzz_by/65",
     "https://t.me/fuzz_by/66"
-  ]
+  ],
+  "sources": {
+    "digitaltender": {
+      "last_post_id": 5699,
+      "processed_urls": []
+    },
+    "job_developer": {
+      "last_post_id": 67307,
+      "processed_urls": []
+    }
+  }
 }
