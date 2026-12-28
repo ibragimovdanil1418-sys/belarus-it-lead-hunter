@@ -15,55 +15,169 @@ CHANNEL = "fuzz_by"
 STATE_FILE = Path("seen_leads.json")
 
 
-# Слова и направления, которые действительно относятся к разработке
+# Технические направления и их вес
 TECH_KEYWORDS = {
+    # Разработка
+    "разработ": 25,
+    "программист": 30,
+    "python": 30,
+    "javascript": 30,
+    "typescript": 25,
+    "node.js": 30,
+    "nodejs": 30,
+    "backend": 25,
+    "frontend": 25,
+    "fullstack": 30,
+    "full-stack": 30,
+
+    # Продукты
     "сайт": 25,
-    "веб-разработ": 35,
-    "веб-приложен": 35,
-    "мобильн приложен": 35,
-    "приложен": 25,
-    "telegram-бот": 40,
-    "телеграм-бот": 40,
-    "бота": 25,
-    "crm": 30,
+    "веб-приложен": 30,
+    "мобильн приложен": 30,
+    "приложен": 20,
+    "интернет-магазин": 25,
+    "личный кабинет": 25,
+    "saas": 25,
+    "mvp": 25,
+    "crm": 25,
+
+    # Автоматизация и интеграции
+    "telegram-бот": 35,
+    "телеграм-бот": 35,
+    "бота": 20,
     "автоматизац": 30,
     "интеграц": 25,
     "api": 25,
-    "программист": 35,
-    "разработчик": 35,
-    "backend": 30,
-    "frontend": 30,
-    "saas": 30,
-    "mvp": 30,
-    "интернет-магазин": 30,
-    "личный кабинет": 30,
+    "парсер": 25,
+    "парсинг": 25,
+    "скрипт": 20,
+    "база данных": 25,
+    "обработк данных": 25,
+
+    # Тестирование
+    "qa": 25,
+    "тестиров": 25,
+    "автотест": 30,
+    "selenium": 25,
+    "playwright": 25,
+
+    # Инфраструктура
+    "devops": 30,
+    "docker": 20,
+    "ci/cd": 25,
+    "сервер": 15,
+    "развертыван": 20,
+    "развёртыван": 20,
+
+    # AI и аналитика
+    "искусственн интеллект": 25,
+    "нейросет": 25,
+    "machine learning": 25,
+    "машинное обучение": 25,
+    "ai-интеграц": 30,
 }
 
-INTENT_KEYWORDS = [
-    "ищем",
-    "нужен",
-    "нужна",
-    "нужно",
-    "требуется",
-    "требуются",
-    "заказать",
-    "заказчик",
+
+# Признаки реального заказа
+PROJECT_INTENT = [
+    "ищем исполнителя",
     "ищу исполнителя",
+    "ищем разработчика",
     "ищу разработчика",
-    "создать",
-    "разработать",
-    "сделать",
-    "разработка",
+    "нужен подрядчик",
+    "ищем подрядчика",
+    "заказать разработку",
+    "заказать сайт",
+    "заказать приложение",
+    "нужно разработать",
+    "нужно создать",
+    "требуется разработать",
+    "требуется создать",
+    "нужно доработать",
+    "ищем специалиста для проекта",
+    "есть задача",
+    "есть проект",
+    "нужна разработка",
+    "нужна автоматизация",
+    "требуется разработка",
+    "сделать сайт",
+    "создать сайт",
+    "разработать сайт",
+    "создать приложение",
+    "разработать приложение",
+    "разработать бота",
+    "доработать сайт",
+    "доработать приложение",
+    "исправить ошибки",
+    "техническое задание",
+    "ищем команду разработчиков",
 ]
 
-DESIGN_ONLY = [
-    "графического дизайнера",
-    "веб-дизайнера",
-    "дизайнера",
-    "иллюстратора",
-    "монтажера",
-    "копирайтера",
-    "переводчика",
+
+# Признаки обычного найма сотрудников
+EMPLOYMENT_KEYWORDS = [
+    "в штат",
+    "штатный сотрудник",
+    "постоянную работу",
+    "постоянная работа",
+    "трудоустройство",
+    "оформление по тк",
+    "оформление в штат",
+    "график работы",
+    "заработная плата",
+    "зарплата",
+    "оклад",
+    "социальный пакет",
+    "полная занятость",
+    "частичная занятость",
+    "резюме",
+    "собеседование",
+    "офисная работа",
+    "удаленная работа",
+    "удалённая работа",
+    "junior developer",
+    "middle developer",
+    "senior developer",
+    "ищем в команду сотрудника",
+    "вакансия",
+]
+
+
+# Признаки сотрудничества, которое пока не интересует
+COOPERATION_KEYWORDS = [
+    "ищем партнера",
+    "ищу партнера",
+    "ищем партнёра",
+    "ищу партнёра",
+    "предлагаем партнерство",
+    "предлагаем партнёрство",
+    "совместный проект",
+    "совместная разработка",
+    "взаимовыгодное сотрудничество",
+    "обмен клиентами",
+    "ищем субподрядчика",
+    "ищу субподрядчика",
+    "предлагаем сотрудничество",
+    "ищем коллег",
+    "ищем единомышленников",
+]
+
+
+# Признаки рекламы и продвижения
+AD_KEYWORDS = [
+    "записывайтесь на курс",
+    "набор на курс",
+    "обучающий курс",
+    "купить курс",
+    "продаем обучение",
+    "продаём обучение",
+    "подписывайтесь на канал",
+    "регистрируйтесь на вебинар",
+    "бесплатный вебинар",
+    "продаю свои услуги",
+    "предлагаю свои услуги",
+    "продвижение моего проекта",
+    "реклама моего проекта",
 ]
 
 
@@ -92,6 +206,7 @@ class TelegramParser(HTMLParser):
 
         if self.capture and self.current and tag == "a":
             href = attrs.get("href", "")
+
             if f"/{CHANNEL}/" in href:
                 self.current["url"] = (
                     "https://t.me" + href
@@ -112,7 +227,7 @@ class TelegramParser(HTMLParser):
 
     def handle_data(self, data):
         if self.capture and self.current:
-            self.current["text"] += data
+            self.current["text"] += " " + data
 
 
 def fetch_page():
@@ -122,7 +237,10 @@ def fetch_page():
     )
 
     with urllib.request.urlopen(request, timeout=30) as response:
-        return response.read().decode("utf-8", errors="replace")
+        return response.read().decode(
+            "utf-8",
+            errors="replace"
+        )
 
 
 def get_post_id(url):
@@ -135,7 +253,6 @@ def clean_text(raw):
     text = text.replace("\xa0", " ")
     text = re.sub(r"\s+", " ", text).strip()
 
-    # Убираем название канала в начале
     text = re.sub(
         r"^Fuzz\.by\s*\|\s*Фриланс\s*\|\s*Беларусь",
         "",
@@ -143,59 +260,169 @@ def clean_text(raw):
         flags=re.IGNORECASE
     ).strip()
 
-    # Убираем реакции, просмотры и время в конце публикации
-    text = re.sub(r"(?:❤|❤️)\s*\d+.*$", "", text).strip()
+    text = re.sub(
+        r"(?:❤|❤️)\s*\d+.*$",
+        "",
+        text
+    ).strip()
 
     return text
+
+
+def find_matches(text, keywords):
+    lower = text.lower()
+
+    return [
+        word for word in keywords
+        if word in lower
+    ]
 
 
 def analyze_post(text):
     lower = text.lower()
 
-    matched = [
+    tech_matches = [
         word for word in TECH_KEYWORDS
         if word in lower
     ]
 
-    has_intent = any(
-        word in lower for word in INTENT_KEYWORDS
+    intent_matches = find_matches(
+        text,
+        PROJECT_INTENT
     )
 
-    has_tech = bool(matched)
-
-    # Не принимаем обычные дизайнерские и прочие вакансии
-    design_only = any(
-        word in lower for word in DESIGN_ONLY
+    employment_matches = find_matches(
+        text,
+        EMPLOYMENT_KEYWORDS
     )
 
-    if not has_intent or not has_tech:
-        return 0, matched
+    cooperation_matches = find_matches(
+        text,
+        COOPERATION_KEYWORDS
+    )
 
-    if design_only and not any(
-        word in lower
-        for word in [
-            "разработчик",
-            "программист",
-            "crm",
-            "api",
-            "backend",
-            "frontend",
-            "автоматизац",
-            "интеграц",
-            "сайт",
-            "приложен",
-            "бот",
+    ad_matches = find_matches(
+        text,
+        AD_KEYWORDS
+    )
+
+    score = sum(
+        TECH_KEYWORDS[word]
+        for word in tech_matches
+    )
+
+    has_tech = bool(tech_matches)
+    has_intent = bool(intent_matches)
+
+    # Явная реклама
+    if ad_matches and not has_intent:
+        return {
+            "type": "reject",
+            "score": 0,
+            "reason": "Рекламная публикация",
+            "tech": tech_matches
+        }
+
+    # Предложения сотрудничества
+    # Исключение: если явно ищут исполнителя на конкретную задачу,
+    # рассматриваем публикацию как возможный заказ.
+    if cooperation_matches and not has_intent:
+        return {
+            "type": "reject",
+            "score": 0,
+            "reason": "Предложение сотрудничества",
+            "tech": tech_matches
+        }
+
+    # Обычный поиск штатного сотрудника
+    if employment_matches and not has_intent:
+        return {
+            "type": "reject",
+            "score": 0,
+            "reason": "Поиск штатного сотрудника",
+            "tech": tech_matches
+        }
+
+    # Не найдено ни технической тематики, ни признаков заказа
+    if not has_tech and not has_intent:
+        return {
+            "type": "reject",
+            "score": 0,
+            "reason": "Нет признаков IT-заказа",
+            "tech": tech_matches
+        }
+
+    # Техническая тема есть, но намерение автора неясно
+    if has_tech and not has_intent:
+        return {
+            "type": "review",
+            "score": min(score, 100),
+            "reason": "Есть IT-тематика, но не подтверждён поиск исполнителя",
+            "tech": tech_matches
+        }
+
+    # Автор ищет исполнителя, но техническая задача неясна
+    if has_intent and not has_tech:
+        return {
+            "type": "review",
+            "score": 30,
+            "reason": "Есть намерение заказать работу, но IT-направление не подтверждено",
+            "tech": tech_matches
+        }
+
+    # Обычная вакансия с техническими словами
+    if employment_matches and not any(
+        phrase in lower
+        for phrase in [
+            "по договору подряда",
+            "на проект",
+            "разовая задача",
+            "выполнить проект",
+            "ищем подрядчика",
+            "нужен подрядчик",
+            "ищем исполнителя",
+            "ищу исполнителя"
         ]
     ):
-        return 0, matched
+        return {
+            "type": "reject",
+            "score": 0,
+            "reason": "Похоже на вакансию штатного специалиста",
+            "tech": tech_matches
+        }
 
-    score = sum(TECH_KEYWORDS[word] for word in matched)
-    return min(score, 100), matched
+    # Коммерческий заказ
+    score += 25
+
+    score = min(score, 100)
+
+    if score >= 45:
+        return {
+            "type": "hot",
+            "score": score,
+            "reason": "Найдены признаки IT-задачи и поиска исполнителя",
+            "tech": tech_matches
+        }
+
+    return {
+        "type": "review",
+        "score": score,
+        "reason": "Недостаточно признаков для уверенного решения",
+        "tech": tech_matches
+    }
 
 
 def extract_field(text, label):
-    pattern = rf"{label}\s*:\s*(.*?)(?=\s*(?:📍|🗂|⏳|📞|💰|$))"
-    match = re.search(pattern, text, flags=re.IGNORECASE)
+    pattern = (
+        rf"{label}\s*:\s*(.*?)"
+        rf"(?=\s*(?:📍|🗂|⏳|📞|💰|$))"
+    )
+
+    match = re.search(
+        pattern,
+        text,
+        flags=re.IGNORECASE
+    )
 
     return match.group(1).strip() if match else "Не указано"
 
@@ -209,7 +436,6 @@ def load_state():
             STATE_FILE.read_text(encoding="utf-8")
         )
 
-        # Поддержка старого формата: список URL
         if isinstance(data, list):
             return {
                 "last_post_id": 0,
@@ -229,7 +455,11 @@ def save_state(last_post_id, processed_urls):
     }
 
     STATE_FILE.write_text(
-        json.dumps(data, ensure_ascii=False, indent=2),
+        json.dumps(
+            data,
+            ensure_ascii=False,
+            indent=2
+        ),
         encoding="utf-8"
     )
 
@@ -240,41 +470,93 @@ def send_telegram(message):
     data = json.dumps({
         "chat_id": CHAT_ID,
         "text": message,
+        "parse_mode": "HTML",
         "disable_web_page_preview": True
     }).encode("utf-8")
 
     request = urllib.request.Request(
         url,
         data=data,
-        headers={"Content-Type": "application/json"}
+        headers={
+            "Content-Type": "application/json"
+        }
     )
 
-    with urllib.request.urlopen(request, timeout=30) as response:
-        result = json.loads(response.read().decode())
+    with urllib.request.urlopen(
+        request,
+        timeout=30
+    ) as response:
+        result = json.loads(
+            response.read().decode()
+        )
 
     if not result.get("ok"):
-        raise RuntimeError("Telegram не подтвердил отправку")
+        raise RuntimeError(
+            "Telegram не подтвердил отправку"
+        )
 
 
-def make_message(text, score, matched, url):
+def make_message(text, analysis, url):
     city = extract_field(text, r"📍\s*Город")
     category = extract_field(text, r"🗂\s*Категория")
     price = extract_field(text, r"💰\s*Цена")
     deadline = extract_field(text, r"⏳\s*Выполнить до")
-    contact = extract_field(text, r"📞\s*Контакт заказчика")
+    contact = extract_field(
+        text,
+        r"📞\s*Контакт заказчика"
+    )
+
+    safe = lambda value: html.escape(
+        str(value),
+        quote=False
+    )
+
+    directions = ", ".join(
+        analysis["tech"]
+    ) or "Не определены"
 
     return (
-        "🟢 НОВАЯ ЗАЯВКА НА IT-РАЗРАБОТКУ\n"
+        "<b>🟢 ГОРЯЧИЙ IT-ЛИД</b>\n"
         "━━━━━━━━━━━━━━━━━━\n\n"
-        f"🎯 Оценка совпадения: {score}/100\n"
-        f"🔎 Направления: {', '.join(matched)}\n\n"
-        f"📍 Город: {city}\n"
-        f"🗂 Категория: {category}\n"
-        f"💰 Бюджет: {price}\n"
-        f"⏳ Срок: {deadline}\n\n"
-        f"📝 Описание:\n{text[:1800]}\n\n"
-        f"📞 Контакт: {contact}\n\n"
-        f"🔗 Источник: {url}"
+
+        f"<b>Оценка:</b> {analysis['score']}/100\n"
+        f"<b>Почему найден:</b> {safe(analysis['reason'])}\n"
+        f"<b>Направления:</b> {safe(directions)}\n\n"
+
+        f"<b>Город:</b> {safe(city)}\n"
+        f"<b>Категория:</b> {safe(category)}\n"
+        f"<b>Бюджет:</b> {safe(price)}\n"
+        f"<b>Срок:</b> {safe(deadline)}\n\n"
+
+        f"<b>Описание:</b>\n{safe(text[:2200])}\n\n"
+
+        f"<b>Контакт:</b> {safe(contact)}\n\n"
+
+        f'<b>Источник:</b> <a href="{safe(url)}">Открыть публикацию</a>'
+    )
+
+
+def make_review_message(text, analysis, url):
+    safe = lambda value: html.escape(
+        str(value),
+        quote=False
+    )
+
+    directions = ", ".join(
+        analysis["tech"]
+    ) or "Не определены"
+
+    return (
+        "<b>🟡 IT-ПУБЛИКАЦИЯ НА ПРОВЕРКУ</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n\n"
+
+        f"<b>Оценка:</b> {analysis['score']}/100\n"
+        f"<b>Причина:</b> {safe(analysis['reason'])}\n"
+        f"<b>Направления:</b> {safe(directions)}\n\n"
+
+        f"<b>Описание:</b>\n{safe(text[:2200])}\n\n"
+
+        f'<b>Источник:</b> <a href="{safe(url)}">Открыть публикацию</a>'
     )
 
 
@@ -282,6 +564,7 @@ def main():
     print("Проверяем Fuzz.by...")
 
     page = fetch_page()
+
     parser = TelegramParser()
     parser.feed(page)
 
@@ -300,7 +583,9 @@ def main():
             "text": clean_text(post["text"])
         })
 
-    posts.sort(key=lambda item: item["id"])
+    posts.sort(
+        key=lambda item: item["id"]
+    )
 
     if not posts:
         print("Публикации не найдены.")
@@ -308,10 +593,13 @@ def main():
 
     state = load_state()
 
-    # Первый запуск новой версии: запоминаем старые записи,
-    # но не отправляем их в группу.
+    # Первый запуск: сохраняем текущую отметку
+    # и не отправляем старые публикации.
     if state is None or not state.get("last_post_id"):
-        last_id = max(post["id"] for post in posts)
+        last_id = max(
+            post["id"]
+            for post in posts
+        )
 
         old_urls = (
             state.get("processed_urls", [])
@@ -321,51 +609,88 @@ def main():
         save_state(last_id, old_urls)
 
         print(
-            f"Начальная отметка сохранена: публикация #{last_id}. "
+            f"Начальная отметка сохранена: "
+            f"публикация #{last_id}. "
             "Старые записи пропущены."
         )
         return
 
-    last_id = int(state["last_post_id"])
-    processed = set(state.get("processed_urls", []))
+    last_id = int(
+        state["last_post_id"]
+    )
+
+    processed = set(
+        state.get("processed_urls", [])
+    )
 
     new_posts = [
         post for post in posts
         if post["id"] > last_id
     ]
 
-    sent = 0
+    sent_hot = 0
+    sent_review = 0
     new_last_id = last_id
 
     for post in new_posts:
-        new_last_id = max(new_last_id, post["id"])
+        new_last_id = max(
+            new_last_id,
+            post["id"]
+        )
 
         if post["url"] in processed:
             continue
 
-        score, matched = analyze_post(post["text"])
-        processed.add(post["url"])
+        analysis = analyze_post(
+            post["text"]
+        )
 
-        # Не отправляем слабые или неподходящие совпадения
-        if score < 35:
-            continue
-
-        message = make_message(
-            post["text"],
-            score,
-            matched,
+        processed.add(
             post["url"]
         )
 
-        send_telegram(message)
-        sent += 1
+        if analysis["type"] == "hot":
+            message = make_message(
+                post["text"],
+                analysis,
+                post["url"]
+            )
 
-    save_state(new_last_id, processed)
+            send_telegram(message)
+            sent_hot += 1
+
+        elif analysis["type"] == "review":
+            message = make_review_message(
+                post["text"],
+                analysis,
+                post["url"]
+            )
+
+            send_telegram(message)
+            sent_review += 1
+
+        else:
+            print(
+                f"Отклонено #{post['id']}: "
+                f"{analysis['reason']}"
+            )
+
+        # Сохраняем обработку после каждой публикации
+        save_state(
+            new_last_id,
+            processed
+        )
+
+    save_state(
+        new_last_id,
+        processed
+    )
 
     print(
         f"Проверка завершена. "
         f"Новых публикаций: {len(new_posts)}. "
-        f"Отправлено заявок: {sent}."
+        f"Горячих лидов: {sent_hot}. "
+        f"На проверку: {sent_review}."
     )
 
 
