@@ -18,13 +18,28 @@ from zoneinfo import ZoneInfo
 TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
 
-SOURCE = "https://t.me/s/fuzz_by"
-CHANNEL = "fuzz_by"
-
 STATE_FILE = Path("seen_leads.json")
 
 MIN_TEXT_LENGTH = 20
 MAX_DESCRIPTION_LENGTH = 1800
+
+SOURCES = {
+    "fuzz_by": {
+        "name": "Fuzz.by",
+        "url": "https://t.me/s/fuzz_by",
+        "geo_required": False
+    },
+    "digitaltender": {
+        "name": "DIGITAL Tender",
+        "url": "https://t.me/s/digitaltender",
+        "geo_required": True
+    },
+    "job_developer": {
+        "name": "Фриланс для разработчиков",
+        "url": "https://t.me/s/job_developer",
+        "geo_required": True
+    }
+}
 
 
 # --------------------------------------------------
@@ -70,7 +85,8 @@ IT_PATTERNS = {
     ],
 
     "Тестирование и QA": [
-        r"\bqa\b", r"тестирован\w*\s+(?:по|программ|приложен|сайт|сервис)",
+        r"\bqa\b",
+        r"тестирован\w*\s+(?:по|программ|приложен|сайт|сервис)",
         r"автотест", r"\bselenium\b",
         r"\bplaywright\b"
     ],
@@ -92,7 +108,8 @@ IT_PATTERNS = {
 
     "Поддержка и доработка": [
         r"исправлен\w*\s+(?:ошиб|баг)",
-        r"\bбаги?\b", r"доработк\w*\s+(?:сайт|приложен|бот|сервис|платформ)",
+        r"\bбаги?\b",
+        r"доработк\w*\s+(?:сайт|приложен|бот|сервис|платформ)",
         r"рефакторинг", r"техническ\w*\s+поддержк",
         r"исправить\s+ошибк"
     ],
@@ -137,7 +154,6 @@ PROJECT_INTENT = [
     r"оплачиваем\w*\s+задач"
 ]
 
-# Эти фразы сами по себе не доказывают, что ищут подрядчика.
 AMBIGUOUS_INTENT = [
     r"ищем\s+программист",
     r"ищу\s+программист",
@@ -206,29 +222,65 @@ NON_IT_OBJECTS = [
 
 
 # --------------------------------------------------
+# ГЕОГРАФИЯ БЕЛАРУСИ
+# --------------------------------------------------
+
+BELARUS_PATTERNS = [
+    r"\bбеларусь\b",
+    r"\bбеларуси\b",
+    r"\bбеларусью\b",
+    r"\bбелорусск\w*",
+    r"\bреспублика\s+беларусь\b",
+    r"\bрб\b",
+    r"\bминск\b",
+    r"\bгомель\b",
+    r"\bбрест\b",
+    r"\bвитебск\b",
+    r"\bгродно\b",
+    r"\bмогил[её]в\b",
+    r"\bбарановичи\b",
+    r"\bбобруйск\b",
+    r"\bборисов\b",
+    r"\bпинск\b",
+    r"\bмолодечно\b",
+    r"\bсолигорск\b",
+    r"\bbyn\b",
+    r"белорусск\w*\s+руб",
+    r"\+375\b",
+    r"\b375\s*\(?\d{2}\)?"
+]
+
+
+def is_belarus_related(text):
+    return any(
+        re.search(pattern, text, re.I)
+        for pattern in BELARUS_PATTERNS
+    )
+
+
+# --------------------------------------------------
 # ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
 # --------------------------------------------------
 
 def matches(text, patterns):
-    return [p for p in patterns if re.search(p, text, re.I)]
+    return [
+        pattern
+        for pattern in patterns
+        if re.search(pattern, text, re.I)
+    ]
 
 
 def today_minsk():
-    return datetime.now(ZoneInfo("Europe/Minsk")).date()
+    return datetime.now(
+        ZoneInfo("Europe/Minsk")
+    ).date()
 
 
 def extract_date(text):
-    """
-    Ищет дату срока выполнения.
-    Возвращает:
-    (date, status)
-    status: none / valid / invalid
-    """
 
     patterns = [
         r"(?:выполнить\s+до|срок|дедлайн|до)\s*[:\-]?\s*"
         r"(\d{1,2}\.\d{1,2}\.\d{4,})",
-
         r"(\d{1,2}\.\d{1,2}\.\d{4,})"
     ]
 
@@ -242,6 +294,7 @@ def extract_date(text):
 
         try:
             parts = raw.split(".")
+
             if len(parts[2]) != 4:
                 return None, "invalid"
 
@@ -260,9 +313,6 @@ def extract_date(text):
 
 
 def extract_field(text, labels):
-    """
-    Извлекает значение после названия поля.
-    """
 
     for label in labels:
         pattern = (
@@ -311,9 +361,10 @@ class TelegramParser(HTMLParser):
         "embed", "param", "track", "wbr"
     }
 
-    def __init__(self):
+    def __init__(self, channel):
         super().__init__(convert_charrefs=True)
 
+        self.channel = channel
         self.posts = []
 
         self.current = None
@@ -342,7 +393,7 @@ class TelegramParser(HTMLParser):
         if "tgme_widget_message" in classes:
             post_ref = attrs.get("data-post", "")
 
-            if post_ref.startswith(CHANNEL + "/"):
+            if post_ref.startswith(self.channel + "/"):
                 self.current["url"] = (
                     "https://t.me/" + post_ref
                 )
@@ -411,8 +462,13 @@ def analyze_post(text):
         if matches(text_lower, patterns):
             directions.append(direction)
 
-    intent_matches = matches(text_lower, PROJECT_INTENT)
-    ambiguous_matches = matches(text_lower, AMBIGUOUS_INTENT)
+    intent_matches = matches(
+        text_lower, PROJECT_INTENT
+    )
+
+    ambiguous_matches = matches(
+        text_lower, AMBIGUOUS_INTENT
+    )
 
     employment_matches = matches(
         text_lower, EMPLOYMENT_MARKERS
@@ -422,21 +478,24 @@ def analyze_post(text):
         text_lower, COOPERATION_MARKERS
     )
 
-    ad_matches = matches(text_lower, AD_MARKERS)
+    ad_matches = matches(
+        text_lower, AD_MARKERS
+    )
 
-    non_it_matches = matches(text_lower, NON_IT_OBJECTS)
+    non_it_matches = matches(
+        text_lower, NON_IT_OBJECTS
+    )
 
     has_it = bool(directions)
     has_project_intent = bool(intent_matches)
 
-    # Срок выполнения
     deadline, deadline_status = extract_date(text)
 
     deadline_expired = (
-        deadline is not None and deadline < today_minsk()
+        deadline is not None
+        and deadline < today_minsk()
     )
 
-    # Отдельные коммерческие признаки
     budget = extract_field(
         text,
         [r"💰\s*цена", r"цена", r"бюджет", r"стоимость"]
@@ -457,9 +516,11 @@ def analyze_post(text):
         [r"контакт", r"связь", r"телефон", r"telegram"]
     )
 
-    # Контакт может быть указан прямо в тексте
     if contact == "Не указано":
-        username = re.search(r"@[A-Za-z0-9_]{5,}", text)
+        username = re.search(
+            r"@[A-Za-z0-9_]{5,}",
+            text
+        )
 
         if username:
             contact = username.group(0)
@@ -478,7 +539,6 @@ def analyze_post(text):
         "contact": contact
     }
 
-    # Нет технической задачи
     if not has_it:
         if non_it_matches:
             result["reasons"].append(
@@ -491,30 +551,25 @@ def analyze_post(text):
 
         return result
 
-    # Обычная вакансия: не заказ на разработку
     if employment_matches and not has_project_intent:
         result["reasons"].append(
             "Похоже на поиск штатного сотрудника."
         )
         return result
 
-    # Партнёрство без конкретного заказа
     if cooperation_matches and not has_project_intent:
         result["reasons"].append(
             "Похоже на предложение партнёрства, а не заказ."
         )
         return result
 
-    # Реклама без конкретного заказа
     if ad_matches and not has_project_intent:
         result["reasons"].append(
             "Похоже на рекламную публикацию."
         )
         return result
 
-    # Оценка технического соответствия
     score = 35
-
     score += min(len(directions) * 8, 24)
 
     if has_project_intent:
@@ -538,10 +593,8 @@ def analyze_post(text):
         score += 5
 
     score = min(score, 100)
-
     result["score"] = score
 
-    # Срок прошёл — не выдаём как актуальную заявку
     if deadline_expired:
         result["status"] = "review"
         result["reasons"].append(
@@ -556,12 +609,10 @@ def analyze_post(text):
         )
         return result
 
-    # Конкретный коммерческий заказ
     if has_project_intent:
         result["status"] = "hot"
         return result
 
-    # Неоднозначные IT-публикации
     result["status"] = "review"
 
     return result
@@ -573,10 +624,8 @@ def analyze_post(text):
 
 def make_message(post, result):
 
-    text = post["text"]
-
     description = shorten(
-        text,
+        post["text"],
         MAX_DESCRIPTION_LENGTH
     )
 
@@ -592,6 +641,7 @@ def make_message(post, result):
     lines = [
         "🔥 <b>НАЙДЕНА IT-ЗАЯВКА</b>",
         "",
+        f"📡 <b>Источник:</b> {safe(post['source_name'])}",
         f"📊 <b>Оценка:</b> {result['score']}/100",
         f"🧩 <b>Направления:</b> {safe(directions)}",
         f"📍 <b>Город:</b> {safe(result['city'])}",
@@ -620,7 +670,7 @@ def make_message(post, result):
 
 def make_review_message(post, result):
 
-    text = shorten(
+    description = shorten(
         post["text"],
         MAX_DESCRIPTION_LENGTH
     )
@@ -632,6 +682,7 @@ def make_review_message(post, result):
     lines = [
         "🔎 <b>IT-ПУБЛИКАЦИЯ — НУЖНА ПРОВЕРКА</b>",
         "",
+        f"📡 <b>Источник:</b> {safe(post['source_name'])}",
         f"📊 <b>Оценка:</b> {result['score']}/100",
         f"🧩 <b>Направления:</b> {safe(directions)}",
         "",
@@ -644,7 +695,7 @@ def make_review_message(post, result):
     lines.extend([
         "",
         "<b>Описание:</b>",
-        safe(text),
+        safe(description),
         "",
         f"👤 <b>Контакт:</b> {safe(result['contact'])}",
         "",
@@ -652,6 +703,28 @@ def make_review_message(post, result):
     ])
 
     return "\n".join(lines)
+
+
+def make_geo_review_message(post):
+
+    description = shorten(
+        post["text"],
+        MAX_DESCRIPTION_LENGTH
+    )
+
+    return "\n".join([
+        "🌍 <b>IT-ПУБЛИКАЦИЯ — ПРОВЕРИТЬ ГЕОГРАФИЮ</b>",
+        "",
+        f"📡 <b>Источник:</b> {safe(post['source_name'])}",
+        "",
+        "Связь проекта с Беларусью не подтверждена.",
+        "Автоматически горячей заявкой не считается.",
+        "",
+        "<b>Описание:</b>",
+        safe(description),
+        "",
+        f'🔗 <a href="{safe(post["url"])}">Открыть источник</a>'
+    ])
 
 
 # --------------------------------------------------
@@ -681,7 +754,10 @@ def send_telegram(message):
         }
     )
 
-    with urllib.request.urlopen(request, timeout=30) as response:
+    with urllib.request.urlopen(
+        request,
+        timeout=30
+    ) as response:
         result = json.loads(
             response.read().decode("utf-8")
         )
@@ -701,7 +777,8 @@ def load_state():
     if not STATE_FILE.exists():
         return {
             "last_post_id": 0,
-            "processed_urls": []
+            "processed_urls": [],
+            "sources": {}
         }
 
     try:
@@ -713,6 +790,7 @@ def load_state():
 
         state.setdefault("last_post_id", 0)
         state.setdefault("processed_urls", [])
+        state.setdefault("sources", {})
 
         return state
 
@@ -727,7 +805,10 @@ def save_state(state):
 
     temporary = STATE_FILE.with_suffix(".tmp")
 
-    with temporary.open("w", encoding="utf-8") as file:
+    with temporary.open(
+        "w",
+        encoding="utf-8"
+    ) as file:
         json.dump(
             state,
             file,
@@ -739,17 +820,19 @@ def save_state(state):
 
 
 # --------------------------------------------------
-# ЗАГРУЗКА ИСТОЧНИКА
+# ЗАГРУЗКА ПУБЛИКАЦИЙ
 # --------------------------------------------------
 
-def fetch_posts():
+def fetch_posts(channel):
+
+    source = SOURCES[channel]
 
     request = urllib.request.Request(
-        SOURCE,
+        source["url"],
         headers={
             "User-Agent": (
                 "Mozilla/5.0 "
-                "(compatible; BelarusITLeadHunter/2.0)"
+                "(compatible; BelarusITLeadHunter/3.0)"
             )
         }
     )
@@ -763,7 +846,7 @@ def fetch_posts():
             errors="replace"
         )
 
-    parser = TelegramParser()
+    parser = TelegramParser(channel)
     parser.feed(page)
 
     posts = []
@@ -771,7 +854,7 @@ def fetch_posts():
     for post in parser.posts:
 
         found = re.search(
-            rf"{re.escape(CHANNEL)}/(\d+)$",
+            rf"{re.escape(channel)}/(\d+)$",
             post["url"]
         )
 
@@ -784,13 +867,14 @@ def fetch_posts():
             continue
 
         post["id"] = post_id
+        post["source_name"] = source["name"]
+
         posts.append(post)
 
-    # Убираем возможные дубли
-    unique = {}
-
-    for post in posts:
-        unique[post["id"]] = post
+    unique = {
+        post["id"]: post
+        for post in posts
+    }
 
     return sorted(
         unique.values(),
@@ -799,117 +883,192 @@ def fetch_posts():
 
 
 # --------------------------------------------------
-# ОСНОВНАЯ РАБОТА
+# ОБРАБОТКА ОДНОГО ИСТОЧНИКА
 # --------------------------------------------------
 
-def main():
+def process_source(channel, state, totals):
 
-    print("Проверяем Fuzz.by...")
+    config = SOURCES[channel]
 
-    posts = fetch_posts()
+    print(f"\nИсточник: {config['name']}")
 
-    if not posts:
-        print(
-            "Не удалось получить публикации. "
-            "Проверьте доступность источника."
-        )
-        return
+    posts = fetch_posts(channel)
 
-    state = load_state()
-
-    last_id = int(state["last_post_id"])
-
-    processed_urls = set(
-        state["processed_urls"]
+    print(
+        f"Получено публикаций: {len(posts)}"
     )
 
-    # Первый запуск: сохраняем текущую отметку,
-    # не отправляя старые публикации.
-    if last_id == 0:
-        state["last_post_id"] = max(
-            post["id"] for post in posts
+    # Для Fuzz сохраняем прежнюю структуру истории.
+    if channel == "fuzz_by":
+        source_state = state
+
+    else:
+        source_state = state["sources"].setdefault(
+            channel,
+            {
+                "last_post_id": 0,
+                "processed_urls": []
+            }
         )
+
+    last_id = int(
+        source_state.get("last_post_id", 0)
+    )
+
+    processed = set(
+        source_state.get("processed_urls", [])
+    )
+
+    # Первый запуск нового источника:
+    # пропускаем старый архив.
+    if last_id == 0:
+
+        if posts:
+            source_state["last_post_id"] = max(
+                post["id"] for post in posts
+            )
+
+        source_state["processed_urls"] = sorted(
+            processed
+        )
+
         save_state(state)
 
         print(
             "Начальная отметка сохранена. "
             "Старые публикации пропущены."
         )
+
         return
 
     new_posts = [
         post for post in posts
         if post["id"] > last_id
-        and post["url"] not in processed_urls
+        and post["url"] not in processed
     ]
 
-    hot_count = 0
-    review_count = 0
-    rejected_count = 0
+    print(
+        f"Новых публикаций: {len(new_posts)}"
+    )
 
     for post in new_posts:
 
         print(
-            f"Анализируем публикацию №{post['id']}..."
+            f"Анализируем {channel} №{post['id']}..."
         )
 
-        result = analyze_post(post["text"])
+        text = post["text"]
 
-        status = result["status"]
+        totals["new"] += 1
 
-        if status == "hot":
+        # География для дополнительных источников.
+        if (
+            config["geo_required"]
+            and not is_belarus_related(text)
+        ):
+
             send_telegram(
-                make_message(post, result)
+                make_geo_review_message(post)
             )
-            hot_count += 1
 
-        elif status == "review":
-            send_telegram(
-                make_review_message(post, result)
-            )
-            review_count += 1
+            totals["review"] += 1
 
         else:
-            rejected_count += 1
 
-        # Записываем публикацию только после успешной
-        # отправки или принятого решения об отклонении.
-        processed_urls.add(post["url"])
+            result = analyze_post(text)
 
-        state["processed_urls"] = sorted(
-            processed_urls
-        )
+            if result["status"] == "hot":
 
-        state["last_post_id"] = post["id"]
+                send_telegram(
+                    make_message(post, result)
+                )
 
-        # Не даём истории бесконечно расти.
-        state["processed_urls"] = (
-            state["processed_urls"][-3000:]
-        )
+                totals["hot"] += 1
+
+            elif result["status"] == "review":
+
+                send_telegram(
+                    make_review_message(post, result)
+                )
+
+                totals["review"] += 1
+
+            else:
+                totals["rejected"] += 1
+
+        # Сохраняем обработанную публикацию.
+        processed.add(post["url"])
+
+        source_state["processed_urls"] = sorted(
+            processed
+        )[-3000:]
+
+        source_state["last_post_id"] = post["id"]
 
         save_state(state)
 
-    print(
-        "Проверка завершена. "
-        f"Новых публикаций: {len(new_posts)}. "
-        f"Горячих лидов: {hot_count}. "
-        f"На проверку: {review_count}. "
-        f"Отклонено: {rejected_count}."
-    )
+
+# --------------------------------------------------
+# ОСНОВНАЯ РАБОТА
+# --------------------------------------------------
+
+def main():
+
+    print("Запускаем многоканальный поиск...")
+
+    state = load_state()
+
+    totals = {
+        "new": 0,
+        "hot": 0,
+        "review": 0,
+        "rejected": 0
+    }
+
+    for channel in SOURCES:
+
+        try:
+            process_source(
+                channel,
+                state,
+                totals
+            )
+
+        except Exception as error:
+
+            print(
+                f"Ошибка источника {channel}: {error}"
+            )
+
+            # Не останавливаем остальные источники,
+            # если один временно недоступен.
+            continue
+
+    print("\n========== ИТОГ ==========")
+    print(f"Новых публикаций: {totals['new']}")
+    print(f"Горячих заявок: {totals['hot']}")
+    print(f"На проверку: {totals['review']}")
+    print(f"Отклонено: {totals['rejected']}")
+    print("==========================")
 
 
 if __name__ == "__main__":
+
     try:
         main()
 
     except urllib.error.HTTPError as error:
-        print(f"HTTP-ошибка: {error.code} {error.reason}")
+        print(
+            f"HTTP-ошибка: {error.code} {error.reason}"
+        )
         raise
 
     except urllib.error.URLError as error:
-        print(f"Ошибка подключения: {error.reason}")
+        print(
+            f"Ошибка подключения: {error.reason}"
+        )
         raise
 
     except Exception as error:
-        print(f"Ошибка: {error}")
+        print(f"Критическая ошибка: {error}")
         raise
