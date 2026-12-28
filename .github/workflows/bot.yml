@@ -1,3 +1,4 @@
+
 name: Belarus IT Lead Hunter
 
 on:
@@ -5,12 +6,18 @@ on:
   schedule:
     - cron: "17 * * * *"
 
+permissions:
+  contents: write
+
 jobs:
   run-bot:
     runs-on: ubuntu-latest
+
     steps:
       - name: Получить код
         uses: actions/checkout@v6
+        with:
+          ref: main
 
       - name: Установить Python
         uses: actions/setup-python@v6
@@ -22,3 +29,11 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python bot.py
+
+      - name: Сохранить историю заявок
+        run: |
+          git config user.name "Lead Hunter Bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add seen_leads.json
+          git diff --cached --quiet || git commit -m "Update lead database"
+          git push
