@@ -44,8 +44,8 @@ async function verifyTelegramInitData(initData, botToken) {
   params.delete("hash");
   const entries = [...params.entries()].sort(([a], [b]) => a.localeCompare(b));
   const dataCheckString = entries.map(([key, value]) => `${key}=${value}`).join("\n");
-  const webAppKey = await crypto.subtle.importKey("raw", encoder.encode(botToken), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const secret = await crypto.subtle.sign("HMAC", webAppKey, encoder.encode("WebAppData"));
+  const webAppKey = await crypto.subtle.importKey("raw", encoder.encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+const secret = await crypto.subtle.sign("HMAC", webAppKey, encoder.encode(botToken));
   const hmacKey = await crypto.subtle.importKey("raw", secret, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const calculated = [...new Uint8Array(await crypto.subtle.sign("HMAC", hmacKey, encoder.encode(dataCheckString)))].map((b) => b.toString(16).padStart(2, "0")).join("");
   if (!constantTimeEqual(calculated, suppliedHash)) throw new Error("Telegram signature is invalid");
