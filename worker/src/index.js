@@ -37,28 +37,17 @@ async function verifyTelegramInitData(initData, botToken) {
   if (!initData || !botToken) {
     throw new Error("Telegram authorization data is missing");
   }
-
-  const params = new URLSearchParams(initData);
+    const params = new URLSearchParams(initData);
   const suppliedHash = params.get("hash");
-
-  if (!suppliedHash) {
-    throw new Error("Telegram signature is missing");
-  }
+  if (!suppliedHash) throw new Error("Telegram signature is missing");
 
   params.delete("hash");
-
-  const entries = [...params.entries()].sort(([a], [b]) => {
-    if (a < b) return -1;
-    if (a > b) return 1;
-    return 0;
-  });
-
-  const dataCheckString = entries
+  const dataCheckString = [...params.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
     .map(([key, value]) => `${key}=${value}`)
     .join("\n");
 
-  // Первый HMAC: ключ — botToken, сообщение — WebAppData
-  const tokenKey = await crypto.subtle.importKey(
+  const secretKey = await crypto.subtle.importKey(
     "raw",
     encoder.encode(botToken),
     { name: "HMAC", hash: "SHA-256" },
@@ -68,87 +57,12 @@ async function verifyTelegramInitData(initData, botToken) {
 
   const secret = await crypto.subtle.sign(
     "HMAC",
-    tokenKey,
+    secretKey,
     encoder.encode("WebAppData")
   );
 
-  // Второй HMAC: ключ — полученный секрет
-  const hmacKey = await crypto.subtle.importKey(
-    "raw",
-    secret,
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
-
-  const signature = await crypto.subtle.sign(
-    "HMAC",
-    hmacKey,
-    encoder.encode(dataCheckString)
-  );
-
-  const calculated = [...new Uint8Array(signature)]
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-
-  if (!constantTimeEqual(calculated, suppliedHash)) {
-    throw new Error("Telegram signature is invalid");
-  }
-
-  const authDate = Number(params.get("auth_date") || 0);
-  const age = Math.floor(Date.now() / 1000) - authDate;
-
-  if (!authDate || age < -60 || age > 86400) {
-    throw new Error("Telegram session expired. Reopen the Mini App.");
-  }
-
-  const user = parseJson(params.get("user"), null);
-
-  if (!user?.id) {
-    throw new Error("Telegram user is missing");
-  }
-
-  return user;
-}
-
-  const params = new URLSearchParams(initData);
-  const suppliedHash = params.get("hash");
-
-  if (!suppliedHash) {
-    throw new Error("Telegram signature is missing");
-  }
-
-  params.delete("hash");
-
-  // Строгая сортировка ключей по алфавиту
-  const entries = [...params.entries()].sort(([a], [b]) => {
-    if (a < b) return -1;
-    if (a > b) return 1;
-    return 0;
-  });
-
-  const dataCheckString = entries
-    .map(([key, value]) => `${key}=${value}`)
-    .join("\n");
-
-  // Правильный алгоритм Telegram:
-  // HMAC(key="WebAppData", message=botToken)
   const webAppKey = await crypto.subtle.importKey(
     "raw",
-    encoder.encode("WebAppData"),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
-
-  const secret = await crypto.subtle.sign(
-    "HMAC",
-    webAppKey,
-    encoder.encode(botToken)
-  );
-
-  const hmacKey = await crypto.subtle.importKey(
-    "raw",
     secret,
     { name: "HMAC", hash: "SHA-256" },
     false,
@@ -157,34 +71,28 @@ async function verifyTelegramInitData(initData, botToken) {
 
   const signature = await crypto.subtle.sign(
     "HMAC",
-    hmacKey,
+    webAppKey,
     encoder.encode(dataCheckString)
   );
 
-  const calculated = [...new Uint8Array(signature)]
-    .map((b) => b.toString(16).padStart(2, "0"))
+  const calculatedHash = [...new Uint8Array(signature)]
+    .map(b => b.toString(16).padStart(2, "0"))
     .join("");
 
-  if (!constantTimeEqual(calculated, suppliedHash)) {
+  if (!constantTimeEqual(calculatedHash, suppliedHash)) {
     throw new Error("Telegram signature is invalid");
   }
 
-  const authDate = Number(params.get("auth_date") || 0);
-  const age = Math.floor(Date.now() / 1000) - authDate;
-
-  if (!authDate || age < -60 || age > 86400) {
-    throw new Error("Telegram session expired. Reopen the Mini App.");
+  const authDate = Number(params.get("auth_date"));
+  if (!authDate || Date.now() / 1000 - authDate > 86400 || authDate > Date.now() / 1000 + 60) {
+    throw new Error("Telegram authorization data expired");
   }
 
   const user = parseJson(params.get("user"), null);
-
-  if (!user?.id) {
-    throw new Error("Telegram user is missing");
-  }
+  if (!user?.id) throw new Error("Telegram user data is missing");
 
   return user;
 }
-
 async function telegram(env, method, payload) {
   if (!env.TELEGRAM_BOT_TOKEN) throw new Error("TELEGRAM_BOT_TOKEN is not configured in Cloudflare");
   const response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
