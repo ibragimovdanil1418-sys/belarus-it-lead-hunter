@@ -371,7 +371,7 @@ def fetch_next_batch(state: dict[str, Any]) -> None:
 def run_scan(force: bool = False, dry_run: bool = False) -> int:
     state = load_state()
     today = today_minsk()
-        if (
+    if (
         not force
         and state.get("last_scan_date") == today
         and state.get("last_query_batch_successful") is True
