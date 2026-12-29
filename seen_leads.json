@@ -14,10 +14,17 @@
       "processed_urls": []
     },
     "job_developer": {
-      "last_post_id": 67308,
+      "last_post_id": 67311,
       "processed_urls": [
-        "https://t.me/job_developer/67308"
+        "https://t.me/job_developer/67308",
+        "https://t.me/job_developer/67309",
+        "https://t.me/job_developer/67310",
+        "https://t.me/job_developer/67311"
       ]
     }
+  },
+  "prospect_discovery": {
+    "last_scan_date": "2026-12-29",
+    "processed_ids": []
   }
 }
