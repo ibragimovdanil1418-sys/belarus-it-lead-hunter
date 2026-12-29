@@ -1,34 +1,50 @@
-import { verifyTelegramInitData } from "../src/index.js";
 import { createHmac } from "node:crypto";
+import { verifyTelegramInitData } from "../src/index.js";
 
-const botToken = "123456:test-token";
-const telegramUser = JSON.stringify({ id: 123456789, first_name: "Test", username: "tester" });
+const botToken = "123456789:TEST_TOKEN_FOR_LOCAL_TEST";
+const user = { id: 123456789, first_name: "Test" };
+const authDate = Math.floor(Date.now() / 1000);
+
 const params = new URLSearchParams({
-  query_id: "AAE-test-query",
-  user: telegramUser,
-  auth_date: String(Math.floor(Date.now() / 1000)),
-  signature: "third-party-signature-field"
+  auth_date: String(authDate),
+  query_id: "AAHdF6IQAAAAAN0XohDhrOrc",
+  user: JSON.stringify(user)
 });
+
 const dataCheckString = [...params.entries()]
   .sort(([a], [b]) => a.localeCompare(b))
   .map(([key, value]) => `${key}=${value}`)
   .join("\n");
-const secretKey = createHmac("sha256", botToken).update("WebAppData").digest();
-const hash = createHmac("sha256", secretKey).update(dataCheckString).digest("hex");
-const validInitData = new URLSearchParams(params);
-validInitData.set("hash", hash);
 
-const verified = await verifyTelegramInitData(validInitData.toString(), botToken);
-if (verified.id !== 123456789) throw new Error("Valid Telegram initData was not accepted");
+const secretKey = createHmac("sha256", "WebAppData")
+  .update(botToken)
+  .digest();
 
-const tampered = new URLSearchParams(validInitData);
-tampered.set("user", JSON.stringify({ id: 1, first_name: "Impostor" }));
-let tamperedRejected = false;
+const hash = createHmac("sha256", secretKey)
+  .update(dataCheckString)
+  .digest("hex");
+
+params.set("hash", hash);
+
+const valid = await verifyTelegramInitData(params.toString(), botToken);
+
+if (String(valid.id) !== String(user.id)) {
+  throw new Error("Valid Telegram signature returned wrong user");
+}
+
+const tampered = new URLSearchParams(params);
+tampered.set("user", JSON.stringify({ id: 999, first_name: "Hacker" }));
+
+let rejected = false;
+
 try {
   await verifyTelegramInitData(tampered.toString(), botToken);
 } catch {
-  tamperedRejected = true;
+  rejected = true;
 }
-if (!tamperedRejected) throw new Error("Tampered Telegram initData was accepted");
 
-console.log("PASS | Telegram initData: valid signature accepted; tampered payload rejected");
+if (!rejected) {
+  throw new Error("Tampered Telegram signature was accepted");
+}
+
+console.log("PASS | Valid signature accepted; tampered payload rejected");
