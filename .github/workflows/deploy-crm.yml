@@ -129,24 +129,55 @@ jobs:
         run: |
           set -euo pipefail
           cd worker
+
           WEBHOOK_SECRET=$(python3 - <<'PY'
           import hashlib, hmac, os
           token = os.environ["TELEGRAM_BOT_TOKEN"].encode()
           print(hmac.new(token, b"belarus-it-crm-webhook-v1", hashlib.sha256).hexdigest())
           PY
           )
+
           printf '%s' "$TELEGRAM_BOT_TOKEN" | wrangler secret put TELEGRAM_BOT_TOKEN --config wrangler.toml
           printf '%s' "$WEBHOOK_SECRET" | wrangler secret put TELEGRAM_WEBHOOK_SECRET --config wrangler.toml
-          curl -fsS "${WORKER_URL}/api/health" | jq -e '.ok == true' >/dev/null
-          curl -fsS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook" \
-            -H "Content-Type: application/json" \
-            --data "$(jq -nc --arg url "${WORKER_URL}/webhook" --arg secret "$WEBHOOK_SECRET" '{url:$url,secret_token:$secret,allowed_updates:["message"],drop_pending_updates:false}')" | jq -e '.ok == true' >/dev/null
-          curl -fsS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setChatMenuButton" \
-            -H "Content-Type: application/json" \
-            --data "$(jq -nc --arg url "$WORKER_URL" '{menu_button:{type:"web_app",text:"Открыть CRM",web_app:{url:$url}}}')" | jq -e '.ok == true' >/dev/null
-          curl -fsS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setMyCommands" \
-            -H "Content-Type: application/json" \
-            --data '{"commands":[{"command":"start","description":"Открыть CRM"},{"command":"app","description":"Запустить CRM"},{"command":"id","description":"Показать Telegram ID"},{"command":"help","description":"Помощь"}]}' | jq -e '.ok == true' >/dev/null
+
+          telegram_call() {
+            local method="$1"
+            local payload="$2"
+            local response
+            local http_code
+
+            echo "Checking Telegram method: $method"
+
+            http_code=$(curl -sS -o /tmp/telegram-response.json -w "%{http_code}" \
+              -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/${method}" \
+              -H "Content-Type: application/json" \
+              --data "$payload")
+
+            echo "HTTP status: $http_code"
+            echo "Telegram response:"
+            jq -c '.' /tmp/telegram-response.json 2>/dev/null || cat /tmp/telegram-response.json
+
+            jq -e '.ok == true' /tmp/telegram-response.json >/dev/null || {
+              echo "Telegram method failed: $method"
+              exit 1
+            }
+          }
+
+          echo "Checking CRM health..."
+          curl -fsS "${WORKER_URL}/api/health" -o /tmp/crm-health.json
+          jq -e '.ok == true' /tmp/crm-health.json >/dev/null
+
+          telegram_call "setWebhook" \
+            "$(jq -nc --arg url "${WORKER_URL}/webhook" --arg secret "$WEBHOOK_SECRET" \
+            '{url:$url,secret_token:$secret,allowed_updates:["message"],drop_pending_updates:false}')"
+
+          telegram_call "setChatMenuButton" \
+            "$(jq -nc --arg url "$WORKER_URL" \
+            '{menu_button:{type:"web_app",text:"Открыть CRM",web_app:{url:$url}}}')"
+
+          telegram_call "setMyCommands" \
+            '{"commands":[{"command":"start","description":"Открыть CRM"},{"command":"app","description":"Запустить CRM"},{"command":"id","description":"Показать Telegram ID"},{"command":"help","description":"Помощь"}]}'
+
           echo "Telegram webhook and CRM menu button configured."
 
       - name: Save CRM endpoint for the existing bot workflow
