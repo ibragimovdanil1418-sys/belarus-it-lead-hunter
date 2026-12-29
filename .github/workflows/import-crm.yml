@@ -14,8 +14,9 @@ jobs:
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
+          token: ${{ secrets.CRM_INSTALL_TOKEN }}
 
-      - name: Restore CRM project files without touching scanner history
+      - name: Restore CRM project files without touching scanner history scanner history
         run: |
           python3 - <<'PYCODE'
           import base64, io, zipfile
