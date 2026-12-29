@@ -26,10 +26,81 @@
         "https://t.me/job_developer/67315",
         "https://t.me/job_developer/67316"
       ]
+    },
+    "golubin_channel": {
+      "last_post_id": 2478,
+      "processed_urls": []
+    },
+    "freelancebay": {
+      "last_post_id": 17113,
+      "processed_urls": []
+    },
+    "freelancetaverna": {
+      "last_post_id": 4361,
+      "processed_urls": []
+    },
+    "FreeVacanciesIT": {
+      "last_post_id": 367,
+      "processed_urls": []
+    },
+    "zerocode_jobs": {
+      "last_post_id": 1410,
+      "processed_urls": []
     }
   },
   "prospect_discovery": {
     "last_scan_date": "2026-12-29",
     "processed_ids": []
+  },
+  "fuzz_web": {
+    "initialized": true,
+    "processed_urls": [
+      "https://fuzz.by/orders/prishit-tesmu-bahromu-po-perimetru-kovra/",
+      "https://fuzz.by/orders/perenesti-holodilnik-side-by-side/",
+      "https://fuzz.by/orders/ishhem-hausmastera/",
+      "https://fuzz.by/orders/zabrat-tovary-so-sklada-ozon-55-ed-tovara-tovary-vashi/",
+      "https://fuzz.by/orders/sobrat-2-nizhnih-shkafchika-na-kuhne/",
+      "https://fuzz.by/orders/perevezti-gruz-iz-molodechno-v-beryozu/",
+      "https://fuzz.by/orders/ishhem-malyara/",
+      "https://fuzz.by/orders/ishhem-kreatora-dlya-montazha-i-publikaczii-korotkih-rolikov-v-soczsetyah/",
+      "https://fuzz.by/orders/logotipvizitka/",
+      "https://fuzz.by/orders/sozdanie-sajta-obmennik/",
+      "https://fuzz.by/orders/ishhem-smm-speczialista-dlya-sozdaniya-i-prodvizheniya-socz-setej/",
+      "https://fuzz.by/orders/ishhem-grafichekogo-dizajnera/",
+      "https://fuzz.by/orders/nuzhen-buhgalter/",
+      "https://fuzz.by/orders/nuzhen-rekruter-v-turisticheskoe-agentstvo/",
+      "https://fuzz.by/orders/razrabotka-tg-bota/"
+    ],
+    "last_baseline_at": "2026-12-29T16:26:18.314754+03:00"
+  },
+  "prospects": {
+    "seen_unps": [
+      "191434947",
+      "600299506",
+      "100599687",
+      "101477932",
+      "101328431",
+      "191474002",
+      "191312519",
+      "192708739"
+    ],
+    "seen_domains": [
+      "biomedica.by",
+      "horizont-med.by",
+      "ttl.by",
+      "kravira.by",
+      "tomatostomatology.by",
+      "aerostar.by",
+      "shine-est.by",
+      "easysmile.by"
+    ],
+    "etags": {
+      "medicinskie-centry": "\"f7eca2e6e261ee7cc4b9df41ee8ebd7e\"",
+      "stomatologii": "\"e75b4889a274a0be8d4341ff257fed74\"",
+      "medicinskie-laboratorii-i-analizy": "\"66cb1de2fe88735f1c29c45569921a6d\"",
+      "logistika-i-sklady": "\"d301a2a14a233935bdd216400ebda8c4\""
+    },
+    "category_cursor": 4,
+    "last_scan_date": "2026-12-29"
   }
 }
