@@ -371,16 +371,19 @@ def fetch_next_batch(state: dict[str, Any]) -> None:
 def run_scan(force: bool = False, dry_run: bool = False) -> int:
     state = load_state()
     today = today_minsk()
-    if (
-    not force
-    and state.get("last_scan_date") == today
-    and state.get("last_query_batch_successful") is True
-):
+        if (
+        not force
+        and state.get("last_scan_date") == today
+        and state.get("last_query_batch_successful") is True
+    ):
+        print("Сканер компаний уже успешно выполнялся сегодня; повторный запуск пропущен.")
+        return 0
     if not state.get("pending"):
         fetch_next_batch(state)
     pending = state.get("pending", [])
     if not pending:
         state["last_scan_date"] = today
+        state["last_query_batch_successful"] = True
         save_state(state)
         print("Источник успешно ответил, но в этой выборке нет записей.")
         return 0
@@ -425,11 +428,11 @@ def run_scan(force: bool = False, dry_run: bool = False) -> int:
         duplicates += int(result.get("duplicates", 0))
         posted.extend(item["fingerprint"] for item in batch)
         print(f"CRM: добавлено {result.get('inserted', 0)}, дубликатов {result.get('duplicates', 0)}")
-    sepen.update(posted)
+    seen.update(posted)
     state["pending"] = pending[processed_rows:]
     state["seen_fingerprints"] = list(seen)[-MAX_SEEN:]
-state["last_scan_date"] = today
-state["last_query_batch_successful"] = True
+    state["last_scan_date"] = today
+    state["last_query_batch_successful"] = True
     save_state(state)
     print(f"ИТОГ: новых карточек {inserted}, дубликатов {duplicates}, в очереди {len(state['pending'])}, проверок сайтов {website_checks}.")
     return 0
