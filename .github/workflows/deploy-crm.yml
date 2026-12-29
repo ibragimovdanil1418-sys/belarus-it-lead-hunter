@@ -1,0 +1,169 @@
+name: Deploy Belarus IT CRM
+
+on:
+  workflow_dispatch:
+    inputs:
+      deploy_note:
+        description: "Optional deployment note"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Validate the complete project
+        run: ./test-local.sh
+
+      - name: Install Wrangler
+        run: npm install --global wrangler@4
+
+      - name: Validate required secrets
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          test -n "$CF_TOKEN" || { echo "Missing GitHub Secret CLOUDFLARE_API_TOKEN"; exit 1; }
+          test -n "$CF_ACCOUNT" || { echo "Missing GitHub Repository Variable CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+          test -n "$TG_TOKEN" || { echo "Missing existing GitHub Secret TELEGRAM_BOT_TOKEN"; exit 1; }
+
+      - name: Create or find D1 database
+        id: d1
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          API="https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT}/d1/database"
+          LIST=$(curl -fsS -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "$API")
+          DB_ID=$(echo "$LIST" | jq -r '.result[]? | select(.name=="belarus-it-crm") | (.uuid // .id)' | head -n 1)
+          if [ -z "$DB_ID" ] || [ "$DB_ID" = "null" ]; then
+            curl -fsS -X POST "$API" \
+              -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+              -H "Content-Type: application/json" \
+              --data '{"name":"belarus-it-crm","primary_location_hint":"eeur"}' >/tmp/d1-create.json
+            LIST=$(curl -fsS -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "$API")
+            DB_ID=$(echo "$LIST" | jq -r '.result[]? | select(.name=="belarus-it-crm") | (.uuid // .id)' | head -n 1)
+          fi
+          test -n "$DB_ID" && test "$DB_ID" != "null"
+          python3 - "$DB_ID" <<'PY'
+          from pathlib import Path
+          import sys
+          path = Path("worker/wrangler.toml")
+          content = path.read_text(encoding="utf-8")
+          content = content.replace("REPLACE_WITH_D1_DATABASE_ID", sys.argv[1])
+          path.write_text(content, encoding="utf-8")
+          PY
+          echo "database_id=$DB_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Ensure workers.dev subdomain
+        id: subdomain
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          API="https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT}/workers/subdomain"
+          CURRENT=$(curl -sS -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "$API")
+          SUBDOMAIN=$(echo "$CURRENT" | jq -r '.result.subdomain // empty')
+          if [ -z "$SUBDOMAIN" ]; then
+            CANDIDATE="belarus-it-crm-${CF_ACCOUNT:0:8}"
+            CREATED=$(curl -fsS -X PUT "$API" \
+              -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+              -H "Content-Type: application/json" \
+              --data "$(jq -nc --arg subdomain "$CANDIDATE" '{subdomain:$subdomain}')")
+            echo "$CREATED" | jq -e '.success == true' >/dev/null
+            SUBDOMAIN=$(echo "$CREATED" | jq -r '.result.subdomain // empty')
+          fi
+          test -n "$SUBDOMAIN"
+          echo "subdomain=$SUBDOMAIN" >> "$GITHUB_OUTPUT"
+          echo "workers.dev subdomain is ready."
+
+      - name: Apply database migrations
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          cd worker
+          wrangler d1 migrations apply belarus-it-crm --remote --config wrangler.toml
+
+      - name: Deploy Worker and Mini App
+        id: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          WORKERS_SUBDOMAIN: ${{ steps.subdomain.outputs.subdomain }}
+        run: |
+          set -euo pipefail
+          cd worker
+          wrangler deploy --config wrangler.toml
+          WORKER_URL="https://belarus-it-crm.${WORKERS_SUBDOMAIN}.workers.dev"
+          echo "worker_url=$WORKER_URL" >> "$GITHUB_OUTPUT"
+          echo "Deployed Worker: $WORKER_URL"
+
+      - name: Configure private Telegram bot access
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          WORKER_URL: ${{ steps.deploy.outputs.worker_url }}
+        run: |
+          set -euo pipefail
+          cd worker
+          WEBHOOK_SECRET=$(python3 - <<'PY'
+          import hashlib, hmac, os
+          token = os.environ["TELEGRAM_BOT_TOKEN"].encode()
+          print(hmac.new(token, b"belarus-it-crm-webhook-v1", hashlib.sha256).hexdigest())
+          PY
+          )
+          printf '%s' "$TELEGRAM_BOT_TOKEN" | wrangler secret put TELEGRAM_BOT_TOKEN --config wrangler.toml
+          printf '%s' "$WEBHOOK_SECRET" | wrangler secret put TELEGRAM_WEBHOOK_SECRET --config wrangler.toml
+          curl -fsS "${WORKER_URL}/api/health" | jq -e '.ok == true' >/dev/null
+          curl -fsS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook" \
+            -H "Content-Type: application/json" \
+            --data "$(jq -nc --arg url "${WORKER_URL}/webhook" --arg secret "$WEBHOOK_SECRET" '{url:$url,secret_token:$secret,allowed_updates:["message"],drop_pending_updates:false}')" | jq -e '.ok == true' >/dev/null
+          curl -fsS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setChatMenuButton" \
+            -H "Content-Type: application/json" \
+            --data "$(jq -nc --arg url "$WORKER_URL" '{menu_button:{type:"web_app",text:"Открыть CRM",web_app:{url:$url}}}')" | jq -e '.ok == true' >/dev/null
+          curl -fsS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setMyCommands" \
+            -H "Content-Type: application/json" \
+            --data '{"commands":[{"command":"start","description":"Открыть CRM"},{"command":"app","description":"Запустить CRM"},{"command":"id","description":"Показать Telegram ID"},{"command":"help","description":"Помощь"}]}' | jq -e '.ok == true' >/dev/null
+          echo "Telegram webhook and CRM menu button configured."
+
+      - name: Save CRM endpoint for the existing bot workflow
+        env:
+          WORKER_URL: ${{ steps.deploy.outputs.worker_url }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$WORKER_URL" > crm_endpoint.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add crm_endpoint.txt worker/wrangler.toml
+          if git diff --cached --quiet; then
+            echo "CRM endpoint and database configuration are already current."
+          else
+            git commit -m "Deploy Belarus IT CRM backend"
+            git push
+          fi
+          echo "Mini App URL: $WORKER_URL"
+          echo "The existing bot.py reads crm_endpoint.txt automatically; no change to seen_leads.json is required."

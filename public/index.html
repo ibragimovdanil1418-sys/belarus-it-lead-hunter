@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090d18">
+  <meta name="description" content="Belarus IT Lead CRM — командная система работы с IT-заявками и клиентами">
+  <title>LeadHunter CRM</title>
+  <link rel="preconnect" href="https://telegram.org">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="https://telegram.org/js/telegram-web-app.js?65"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
+  <div id="loading" class="loading-screen">
+    <div class="brand-mark">LH</div><div class="loading-title">LEADHUNTER</div><div class="loading-sub">Загружаем рабочее пространство</div>
+    <div class="loader-line"><span></span></div>
+  </div>
+  <div id="auth-error" class="auth-error hidden">
+    <div class="brand-mark">LH</div><h1>Нужен доступ к CRM</h1>
+    <p id="auth-error-text">Открой приложение через Telegram.</p>
+    <p class="muted">Напиши боту команду <b>/start</b> в личных сообщениях и нажми «Открыть CRM». Доступ получают участники рабочей группы.</p>
+  </div>
+  <div id="app" class="app hidden">
+    <header class="topbar">
+      <div class="brand-lockup"><div class="brand-mark small">LH</div><div><div class="brand-name">LEADHUNTER</div><div class="brand-caption">BELARUS IT · SALES WORKSPACE</div></div></div>
+      <div class="profile"><span id="profile-name">Команда</span><span id="profile-role" class="role-chip">MANAGER</span></div>
+    </header>
+
+    <main>
+      <section id="page-dashboard" class="page active">
+        <div class="page-heading"><div><div class="eyebrow">РАБОЧИЙ ОБЗОР</div><h1>Панель управления</h1><p>Все новые возможности и движение по сделкам.</p></div><button class="icon-button" id="refresh-dashboard" aria-label="Обновить"><span>↻</span></button></div>
+        <div class="stat-grid">
+          <button class="stat-card stat-hot" data-open-type="hot"><div class="stat-label"><span class="dot dot-hot"></span>Горячие заявки</div><div class="stat-value" id="count-hot">—</div><div class="stat-foot">Коммерческие IT-заказы</div></button>
+          <button class="stat-card stat-prospect" data-open-type="prospect"><div class="stat-label"><span class="dot dot-prospect"></span>Потенциальные фирмы</div><div class="stat-value" id="count-prospect">—</div><div class="stat-foot">Компании для развития</div></button>
+          <button class="stat-card stat-review" data-open-type="review"><div class="stat-label"><span class="dot dot-review"></span>На проверку</div><div class="stat-value" id="count-review">—</div><div class="stat-foot">Нужно решение команды</div></button>
+        </div>
+        <div class="section-head"><div><div class="eyebrow">ВОРОНКА</div><h2>Движение по сделкам</h2></div><span class="section-note">Текущие карточки</span></div>
+        <div id="pipeline" class="pipeline-grid"></div>
+        <div class="section-head"><div><div class="eyebrow">АКТИВНОСТЬ</div><h2>Последние поступления</h2></div><button class="text-button" data-nav="leads">Все заявки ↗</button></div>
+        <div id="recent-leads" class="lead-list compact-list"></div>
+        <div class="quick-metric"><div class="metric-icon">✓</div><div><strong id="my-open-tasks">0</strong><span>открытых задач на мне</span></div><button class="text-button" data-nav="tasks">Открыть</button></div>
+      </section>
+
+      <section id="page-leads" class="page">
+        <div class="page-heading"><div><div class="eyebrow">ЕДИНАЯ БАЗА</div><h1>Лиды и компании</h1><p>Поиск, фильтрация и управление заявками.</p></div><button class="icon-button" id="refresh-leads" aria-label="Обновить">↻</button></div>
+        <label class="search-box"><span>⌕</span><input id="lead-search" type="search" placeholder="Компания, задача, город…"></label>
+        <div class="filter-row" id="type-filters"><button class="filter-chip active" data-type="">Все</button><button class="filter-chip" data-type="hot">Горячие</button><button class="filter-chip" data-type="prospect">Компании</button><button class="filter-chip" data-type="review">Проверка</button></div>
+        <div class="filter-row secondary-filters" id="status-filters"><button class="filter-chip active" data-status="">Все этапы</button><button class="filter-chip" data-status="new">Новые</button><button class="filter-chip" data-status="contacted">Контакт</button><button class="filter-chip" data-status="negotiation">Переговоры</button><button class="filter-chip" data-status="proposal_sent">Предложение</button><button class="filter-chip" data-status="deal">Сделка</button></div>
+        <div class="list-meta"><span id="lead-result-count">Загрузка…</span><span>Сначала новые</span></div>
+        <div id="all-leads" class="lead-list"></div>
+        <button id="load-more" class="load-more hidden">Загрузить ещё</button>
+      </section>
+
+      <section id="page-detail" class="page detail-page">
+        <button class="back-button" data-nav="leads">← Назад к списку</button>
+        <div id="lead-detail-content"></div>
+      </section>
+
+      <section id="page-tasks" class="page">
+        <div class="page-heading"><div><div class="eyebrow">ПЛАН РАБОТЫ</div><h1>Задачи</h1><p>Следующие действия по клиентам.</p></div><button class="icon-button" id="refresh-tasks">↻</button></div>
+        <div id="tasks-list" class="task-list"></div>
+      </section>
+
+      <section id="page-team" class="page">
+        <div class="page-heading"><div><div class="eyebrow">СОВМЕСТНАЯ РАБОТА</div><h1>Команда</h1><p>Участники появляются после первого входа в CRM.</p></div><button class="icon-button" id="refresh-team">↻</button></div>
+        <div class="info-card"><strong>Несколько ответственных на одну заявку</strong><p>Назначайте менеджера, технического специалиста и других участников. Ответственность хранится отдельно по каждой карточке.</p></div>
+        <div id="team-list" class="team-list"></div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="Основная навигация">
+      <button class="nav-item active" data-nav="dashboard"><span class="nav-icon">◫</span><span>Обзор</span></button>
+      <button class="nav-item" data-nav="leads"><span class="nav-icon">▤</span><span>Лиды</span></button>
+      <button class="nav-item" data-nav="tasks"><span class="nav-icon">✓</span><span>Задачи</span></button>
+      <button class="nav-item" data-nav="team"><span class="nav-icon">♧</span><span>Команда</span></button>
+    </nav>
+    <div id="toast" class="toast" role="status"></div>
+  </div>
+</body>
+</html>
