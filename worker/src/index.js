@@ -1,3 +1,4 @@
+
 const encoder = new TextEncoder();
 const ALLOWED_TYPES = new Set(["hot", "prospect", "review"]);
 const ALLOWED_STATUSES = new Set(["new", "assigned", "contacted", "negotiation", "proposal_sent", "deal", "won", "rejected", "archived"]);
@@ -52,10 +53,11 @@ async function verifyTelegramInitData(initData, botToken) {
     .map(([key, value]) => `${key}=${value}`)
     .join("\n");
 
-  // Telegram: HMAC key = "WebAppData", message = bot token
+  // Правильный алгоритм Telegram:
+  // HMAC_SHA256(key = botToken, message = "WebAppData")
   const secretKey = await crypto.subtle.importKey(
     "raw",
-    encoder.encode("WebAppData"),
+    encoder.encode(botToken),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"]
@@ -64,7 +66,7 @@ async function verifyTelegramInitData(initData, botToken) {
   const secret = await crypto.subtle.sign(
     "HMAC",
     secretKey,
-    encoder.encode(botToken)
+    encoder.encode("WebAppData")
   );
 
   const webAppKey = await crypto.subtle.importKey(
@@ -107,6 +109,7 @@ async function verifyTelegramInitData(initData, botToken) {
 
   return user;
 }
+
 async function telegram(env, method, payload) {
   if (!env.TELEGRAM_BOT_TOKEN) throw new Error("TELEGRAM_BOT_TOKEN is not configured in Cloudflare");
   const response = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
