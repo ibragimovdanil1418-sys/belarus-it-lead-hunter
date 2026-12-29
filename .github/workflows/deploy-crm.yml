@@ -31,7 +31,7 @@ jobs:
           python-version: "3.12"
 
       - name: Validate the complete project
-        run: ./test-local.sh
+        run: bash ./test-local.sh
 
       - name: Install Wrangler
         run: npm install --global wrangler@4
