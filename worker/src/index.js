@@ -34,26 +34,81 @@ function constantTimeEqual(a, b) {
 }
 
 async function verifyTelegramInitData(initData, botToken) {
-  if (!initData || !botToken) throw new Error("Telegram authorization data is missing");
+  if (!initData || !botToken) {
+    throw new Error("Telegram authorization data is missing");
+  }
+
   const params = new URLSearchParams(initData);
   const suppliedHash = params.get("hash");
-  if (!suppliedHash) throw new Error("Telegram signature is missing");
-  // Telegram HMAC validation: HMAC(key=bot_token, message="WebAppData").
-  // The `signature` parameter is excluded only from third-party Ed25519 validation;
-  // for bot-token HMAC validation every field except `hash` stays in the check string.
+
+  if (!suppliedHash) {
+    throw new Error("Telegram signature is missing");
+  }
+
   params.delete("hash");
-  const entries = [...params.entries()].sort(([a], [b]) => a.localeCompare(b));
-  const dataCheckString = entries.map(([key, value]) => `${key}=${value}`).join("\n");
-  const webAppKey = await crypto.subtle.importKey("raw", encoder.encode(botToken), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const secret = await crypto.subtle.sign("HMAC", webAppKey, encoder.encode("WebAppData"));
-  const hmacKey = await crypto.subtle.importKey("raw", secret, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const calculated = [...new Uint8Array(await crypto.subtle.sign("HMAC", hmacKey, encoder.encode(dataCheckString)))].map((b) => b.toString(16).padStart(2, "0")).join("");
-  if (!constantTimeEqual(calculated, suppliedHash)) throw new Error("Telegram signature is invalid");
+
+  // Строгая сортировка ключей по алфавиту
+  const entries = [...params.entries()].sort(([a], [b]) => {
+    if (a < b) return -1;
+    if (a > b) return 1;
+    return 0;
+  });
+
+  const dataCheckString = entries
+    .map(([key, value]) => `${key}=${value}`)
+    .join("\n");
+
+  // Правильный алгоритм Telegram:
+  // HMAC(key="WebAppData", message=botToken)
+  const webAppKey = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode("WebAppData"),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+
+  const secret = await crypto.subtle.sign(
+    "HMAC",
+    webAppKey,
+    encoder.encode(botToken)
+  );
+
+  const hmacKey = await crypto.subtle.importKey(
+    "raw",
+    secret,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+
+  const signature = await crypto.subtle.sign(
+    "HMAC",
+    hmacKey,
+    encoder.encode(dataCheckString)
+  );
+
+  const calculated = [...new Uint8Array(signature)]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+
+  if (!constantTimeEqual(calculated, suppliedHash)) {
+    throw new Error("Telegram signature is invalid");
+  }
+
   const authDate = Number(params.get("auth_date") || 0);
   const age = Math.floor(Date.now() / 1000) - authDate;
-  if (!authDate || age < -60 || age > 86400) throw new Error("Telegram session expired. Reopen the Mini App.");
+
+  if (!authDate || age < -60 || age > 86400) {
+    throw new Error("Telegram session expired. Reopen the Mini App.");
+  }
+
   const user = parseJson(params.get("user"), null);
-  if (!user?.id) throw new Error("Telegram user is missing");
+
+  if (!user?.id) {
+    throw new Error("Telegram user is missing");
+  }
+
   return user;
 }
 
