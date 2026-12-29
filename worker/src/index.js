@@ -37,19 +37,25 @@ async function verifyTelegramInitData(initData, botToken) {
   if (!initData || !botToken) {
     throw new Error("Telegram authorization data is missing");
   }
-    const params = new URLSearchParams(initData);
+
+  const params = new URLSearchParams(initData);
   const suppliedHash = params.get("hash");
-  if (!suppliedHash) throw new Error("Telegram signature is missing");
+
+  if (!suppliedHash) {
+    throw new Error("Telegram signature is missing");
+  }
 
   params.delete("hash");
+
   const dataCheckString = [...params.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([key, value]) => `${key}=${value}`)
     .join("\n");
 
+  // Telegram: HMAC key = "WebAppData", message = bot token
   const secretKey = await crypto.subtle.importKey(
     "raw",
-    encoder.encode(botToken),
+    encoder.encode("WebAppData"),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"]
@@ -58,7 +64,7 @@ async function verifyTelegramInitData(initData, botToken) {
   const secret = await crypto.subtle.sign(
     "HMAC",
     secretKey,
-    encoder.encode("WebAppData")
+    encoder.encode(botToken)
   );
 
   const webAppKey = await crypto.subtle.importKey(
@@ -84,12 +90,20 @@ async function verifyTelegramInitData(initData, botToken) {
   }
 
   const authDate = Number(params.get("auth_date"));
-  if (!authDate || Date.now() / 1000 - authDate > 86400 || authDate > Date.now() / 1000 + 60) {
+
+  if (
+    !authDate ||
+    Date.now() / 1000 - authDate > 86400 ||
+    authDate > Date.now() / 1000 + 60
+  ) {
     throw new Error("Telegram authorization data expired");
   }
 
   const user = parseJson(params.get("user"), null);
-  if (!user?.id) throw new Error("Telegram user data is missing");
+
+  if (!user?.id) {
+    throw new Error("Telegram user data is missing");
+  }
 
   return user;
 }
