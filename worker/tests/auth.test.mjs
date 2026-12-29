@@ -13,7 +13,7 @@ const dataCheckString = [...params.entries()]
   .sort(([a], [b]) => a.localeCompare(b))
   .map(([key, value]) => `${key}=${value}`)
   .join("\n");
-const secretKey = createHmac("sha256", botToken).update("WebAppData").digest();
+const secretKey = createHmac("sha256", "WebAppData").update(botToken).digest();
 const hash = createHmac("sha256", secretKey).update(dataCheckString).digest("hex");
 const validInitData = new URLSearchParams(params);
 validInitData.set("hash", hash);
