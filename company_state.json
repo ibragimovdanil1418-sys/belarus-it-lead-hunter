@@ -1,9 +1,28 @@
 {
   "schema_version": 2,
-  "osm_md5": "",
-  "osm_offset": 0,
-  "seen_fingerprints": [],
-  "last_scan_date": "",
-  "last_run_successful": false,
-  "stats": {}
+  "osm_md5": "0ed01e55a94f425eddc9fbd9770807eb",
+  "osm_offset": 10,
+  "seen_fingerprints": [
+    "by-company:e8548c774f5794ee8d61878050abab4d84d8bd058ba7752f2c59b11bada5ce50",
+    "by-company:d6853444c02d6174db51358ece154ee31d2ad7630cacd5948fc1b1e59029cafb",
+    "by-company:fa632a8c8939446c54ca88f7d53556739a543dd32aeae13625399ff0302d3c47",
+    "by-company:01143c9851e5050f1b9d71639f01923c65ed7a8b5cbe59efef0f5b19b3bfa54e",
+    "by-company:0dc4e1f7cca820a44061a53df11c7849e374439d419971389c6e63ba1fc950c7",
+    "by-company:6781c4480205aca2a52d87ed2e3ecc663d9d7bd1591a2d281126bab0b5d3bc2b",
+    "by-company:e9d08a648521235dd830bbe1862e889e1e13a4d0c7122d4fbc84feff22806260",
+    "by-company:48b136fc20265fe1dd3006097f89ed6dbf5a66730bd4eeff8bb59a6268236896",
+    "by-company:7cd350bd486bd65bb41451eac8617965b017d2bf868864af126fb35a407c03d6",
+    "by-company:18293069cfe269cbeb223a74d8116352be8fb7dc4dee7de16e0c3e9a45f102c9"
+  ],
+  "last_scan_date": "2026-12-30",
+  "last_run_successful": true,
+  "stats": {
+    "source_records": 122248,
+    "scanned_this_run": 10,
+    "researched_this_run": 10,
+    "selected": 10,
+    "inserted": 10,
+    "duplicates": 0,
+    "search_api_configured": true
+  }
 }
