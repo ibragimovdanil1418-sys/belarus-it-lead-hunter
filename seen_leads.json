@@ -14,7 +14,7 @@
       "processed_urls": []
     },
     "job_developer": {
-      "last_post_id": 67319,
+      "last_post_id": 67320,
       "processed_urls": [
         "https://t.me/job_developer/67308",
         "https://t.me/job_developer/67309",
@@ -27,7 +27,8 @@
         "https://t.me/job_developer/67316",
         "https://t.me/job_developer/67317",
         "https://t.me/job_developer/67318",
-        "https://t.me/job_developer/67319"
+        "https://t.me/job_developer/67319",
+        "https://t.me/job_developer/67320"
       ]
     },
     "golubin_channel": {
@@ -37,10 +38,11 @@
       ]
     },
     "freelancebay": {
-      "last_post_id": 17115,
+      "last_post_id": 17116,
       "processed_urls": [
         "https://t.me/FreelanceBay/17114",
-        "https://t.me/FreelanceBay/17115"
+        "https://t.me/FreelanceBay/17115",
+        "https://t.me/FreelanceBay/17116"
       ]
     },
     "freelancetaverna": {
@@ -114,5 +116,8 @@
     },
     "category_cursor": 4,
     "last_scan_date": "2026-12-29"
-  }
+  },
+  "sent_fingerprints": [
+    "afd7acd32961b631ad25fb35096d1dde4fa52122218f06b6cb89c666916d92b4"
+  ]
 }
