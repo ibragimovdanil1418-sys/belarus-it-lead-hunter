@@ -1,0 +1,122 @@
+name: Belarus Company Prospect Scanner
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 05:02 Minsk time (UTC+3)
+    - cron: "2 2 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: belarus-company-prospect-scanner
+  cancel-in-progress: false
+
+jobs:
+  scan-companies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v6
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Validate secrets
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+        run: |
+          test -n "$TELEGRAM_BOT_TOKEN" || (echo "Missing TELEGRAM_BOT_TOKEN secret" >&2; exit 1)
+          test -n "$TAVILY_API_KEY" || (echo "Missing TAVILY_API_KEY secret: web research cannot run" >&2; exit 1)
+
+      - name: Read current Geofabrik checksum
+        id: geofabrik
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --silent --show-error \
+            https://download.geofabrik.de/europe/belarus-latest.osm.pbf.md5 \
+            -o /tmp/belarus.md5
+          HASH="$(grep -Eo '[a-fA-F0-9]{32}' /tmp/belarus.md5 | head -n1 | tr '[:upper:]' '[:lower:]')"
+          test "${#HASH}" -eq 32
+          echo "md5=$HASH" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Geofabrik and parsed OSM cache
+        uses: actions/cache@v4
+        with:
+          path: .cache
+          key: geofabrik-belarus-${{ steps.geofabrik.outputs.md5 }}
+
+      - name: Download and verify Geofabrik Belarus PBF
+        shell: bash
+        env:
+          EXPECTED_MD5: ${{ steps.geofabrik.outputs.md5 }}
+        run: |
+          set -euo pipefail
+          mkdir -p .cache
+          PBF=.cache/belarus-latest.osm.pbf
+          if [ ! -s "$PBF" ]; then
+            curl --fail --location --retry 3 --retry-delay 5 --silent --show-error \
+              https://download.geofabrik.de/europe/belarus-latest.osm.pbf -o "$PBF"
+          fi
+          ACTUAL="$(md5sum "$PBF" | awk '{print $1}')"
+          if [ "$ACTUAL" != "$EXPECTED_MD5" ]; then
+            rm -f "$PBF"
+            echo "Geofabrik MD5 mismatch: expected $EXPECTED_MD5, got $ACTUAL" >&2
+            exit 1
+          fi
+          echo "Geofabrik PBF verified: $ACTUAL"
+
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip && python -m pip install -r requirements.txt
+
+      - name: Set up Node.js for existing CRM contract tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run static checks and tests
+        run: |
+          python -m py_compile company_scanner.py lead_hunter/*.py
+          python company_scanner.py --self-test
+          python -m unittest discover -s tests -v
+          node --check worker/src/index.js
+          node worker/tests/auth.test.mjs
+          node worker/tests/ingest.test.mjs
+
+      - name: Discover, research and ingest companies
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          COMPANY_SCAN_MAX_PER_RUN: "10"
+        run: python company_scanner.py --pbf .cache/belarus-latest.osm.pbf --osm-cache .cache/belarus-companies.jsonl
+
+      - name: Save resumable scanner state
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "Lead Hunter Company Scanner"
+          git config user.email "bot@users.noreply.github.com"
+          git add company_state.json
+          if git diff --cached --quiet; then
+            echo "Scanner state did not change."
+            exit 0
+          fi
+          git commit -m "Update company prospect scanner state"
+          for attempt in 1 2 3; do
+            git pull --rebase origin main
+            if git push origin HEAD:main; then exit 0; fi
+            sleep 3
+          done
+          echo "Could not save scanner state after three attempts." >&2
+          exit 1
