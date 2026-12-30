@@ -1,8 +1,0 @@
-# Local development credentials and tooling
-worker/.dev.vars
-worker/.wrangler/
-.wrangler/
-node_modules/
-__pycache__/
-*.py[cod]
-*.log
