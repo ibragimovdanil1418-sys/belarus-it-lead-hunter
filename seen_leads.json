@@ -33,12 +33,13 @@
       ]
     },
     "golubin_channel": {
-      "last_post_id": 2482,
+      "last_post_id": 2483,
       "processed_urls": [
         "https://t.me/golubin_channel/2479",
         "https://t.me/golubin_channel/2480",
         "https://t.me/golubin_channel/2481",
-        "https://t.me/golubin_channel/2482"
+        "https://t.me/golubin_channel/2482",
+        "https://t.me/golubin_channel/2483"
       ]
     },
     "freelancebay": {
@@ -130,7 +131,8 @@
     "last_scan_date": "2026-12-29"
   },
   "sent_fingerprints": [
-    "afd7acd32961b631ad25fb35096d1dde4fa52122218f06b6cb89c666916d92b4",
-    "f60b174c2dfae1a5a116ec840c402e1e106c8e41331d5ca336bfdd678442408d"
+    "98d96bc611324662d4ef907d1456ff7cc12cad7d5d44d93d7096af23fc568647",
+    "f60b174c2dfae1a5a116ec840c402e1e106c8e41331d5ca336bfdd678442408d",
+    "afd7acd32961b631ad25fb35096d1dde4fa52122218f06b6cb89c666916d92b4"
   ]
 }
